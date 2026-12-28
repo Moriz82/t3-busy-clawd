@@ -21,6 +21,9 @@
     "src/",
     "themes/",
     "vendor/",
+    "examples/",
+    "docs/SPRITES.md",
+    "docs/avatars.png",
     "LICENSE",
     "README.md"
   ],

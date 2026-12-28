@@ -199,9 +199,9 @@ function bootBusyClawdRenderer() {
   function loadCustomSprites() {
     fetch(`${bridgeUrl}/api/sprites`)
       .then(r => (r.ok ? r.json() : null))
-      .then(data => {
+      .then(async data => {
         if (!data) return
-        setCustomAvatars(data.sprites)
+        await setCustomAvatars(data.sprites)
         if (settingsCtrl.active) settingsCtrl.renderPanel()
       })
       .catch(() => {})
@@ -317,7 +317,7 @@ function bootBusyClawdRenderer() {
         hyperspace.destroy()
       } else {
         clawd.update({ composerAnchor, config, state: mergedState, nowMs, reducedMotion })
-        ticker.update({ pane, composerAnchor, composerForm, config, state: mergedState, nowMs })
+        ticker.update({ pane, composerAnchor, composerForm, config, state: mergedState, nowMs, stageEl: clawd.wrapEl })
         hyperspace.update({ pane, composerAnchor, config, state: mergedState, nowMs, reducedMotion })
       }
       settingsCtrl.scanAndMount()
@@ -341,6 +341,7 @@ function bootBusyClawdRenderer() {
     for (const el of document.querySelectorAll('[data-t3bc-settings-nav-item="true"], #t3bc-native-settings-panel')) {
       el.remove()
     }
+    document.getElementById('t3bc-plugin-style')?.remove()
     delete document.documentElement.dataset.t3bcPlugin
     delete window.__T3BC_PLUGIN_V1__
     delete window.__T3BC_DESTROY__

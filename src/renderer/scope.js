@@ -31,6 +31,6 @@ export function hyperspaceShouldRun(cfg, state) {
 }
 
 export function hyperspaceTitle(state) {
-  if (state.workflows?.length > 0) return 'WORKFLOW'
-  return state.ultracode ? 'ULTRACODE' : 'SWARM'
+  if (state.workflows?.length > 0) return 'Workflow'
+  return state.ultracode ? 'Ultracode' : 'Agents at work'
 }

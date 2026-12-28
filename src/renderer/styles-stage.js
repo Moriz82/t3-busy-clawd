@@ -64,6 +64,26 @@ export const STAGE_CSS = `
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
 
+.t3bc-mini-names {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.t3bc-mini-names > span {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--foreground, #f4f4f6);
+  background: color-mix(in srgb, var(--card, #111114) 88%, transparent);
+}
+
 /* Hover Status Card */
 .t3bc-hover-card {
   position: absolute;
@@ -88,7 +108,14 @@ export const STAGE_CSS = `
   gap: 8px;
   margin-bottom: 4px;
 }
+.t3bc-hc-head strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .t3bc-hc-tag {
+  flex: none;
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 999px;
@@ -116,6 +143,20 @@ export const STAGE_CSS = `
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.t3bc-hc-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t3bc-hc-does {
+  flex: 1 1 40%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  color: var(--muted-foreground, #8c8c99);
 }
 .t3bc-hc-dot {
   width: 6px;
@@ -166,12 +207,15 @@ export const STAGE_CSS = `
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground, #90909d);
   white-space: nowrap;
-  max-width: 340px;
+  max-width: min(460px, calc(100% - 48px));
   overflow: hidden;
   text-overflow: ellipsis;
   user-select: none;
   transition: color 180ms, border-color 180ms, background-color 180ms, opacity 180ms;
 }
+.t3bc-ticker > * { flex: 0 0 auto; }
+.t3bc-ticker > .t3bc-ticker-quip { flex: 0 3 auto; min-width: 0; }
+.t3bc-ticker > .t3bc-ticker-action { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; opacity: 0.88; }
 .t3bc-ticker[data-placement="below-bar"] {
   display: inline-flex;
   height: 24px;
@@ -184,7 +228,7 @@ export const STAGE_CSS = `
 }
 .t3bc-ticker[data-placement="top-left"] {
   position: absolute;
-  bottom: calc(100% + 6px);
+  bottom: calc(100% + 6px + var(--t3bc-lift, 0px));
   left: 14px;
   height: 24px;
   padding: 0 9px;

@@ -1,3 +1,5 @@
+import { ACTIONS } from '../activity.mjs'
+
 const DEFAULT_QUIPS = [
   'Clauding...',
   'Megacooking...',
@@ -58,6 +60,19 @@ export function resolveQuips(tickerCfg) {
   return [...custom, ...DEFAULT_QUIPS]
 }
 
+/** What is being done, for beside the quip. Null while there is nothing to add to it. */
+export function tickerAction(state) {
+  const action = ACTIONS[state.action]
+  if (!state.working || !action || action.group === 'Resting' || state.action === 'think') return null
+  // The page can notice work or a question before the telemetry does; then toolLabel is still about something else.
+  const stale = action.group === 'Needs you' || !state.toolLabel || state.toolLabel === ACTIONS.idle.label
+  return stale ? action.label : state.toolLabel
+}
+
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text
+}
+
 /**
  * Claude-style status ticker + live token counter.
  * Never mutates the interior of [data-chat-composer-form="true"]; all placements sit around or on top of it:
@@ -71,6 +86,7 @@ export class StatusTickerController {
     this.el = null
     this.dotEl = null
     this.quipEl = null
+    this.actionEl = null
     this.tokEl = null
     this.timeEl = null
     this.placement = null
@@ -79,6 +95,7 @@ export class StatusTickerController {
     this.lastRotateAt = 0
     this.localWorkStart = null
     this.wasWorking = false
+    this.lastLiftAt = 0
   }
 
   ensureElement() {
@@ -94,6 +111,9 @@ export class StatusTickerController {
     quip.className = 't3bc-ticker-quip'
     quip.textContent = 'Ready'
 
+    const action = document.createElement('span')
+    action.className = 't3bc-ticker-action'
+
     const sep1 = document.createElement('span')
     sep1.className = 't3bc-ticker-sep'
     sep1.textContent = '·'
@@ -104,10 +124,11 @@ export class StatusTickerController {
     const time = document.createElement('span')
     time.className = 't3bc-ticker-time'
 
-    wrap.append(dot, quip, sep1, tok, time)
+    wrap.append(dot, quip, action, sep1, tok, time)
     this.el = wrap
     this.dotEl = dot
     this.quipEl = quip
+    this.actionEl = action
     this.sepEl = sep1
     this.tokEl = tok
     this.timeEl = time
@@ -159,7 +180,16 @@ export class StatusTickerController {
     return false
   }
 
-  update({ pane, composerAnchor, composerForm, config, state, nowMs }) {
+  /** Goes above Clawd and his helpers where the message box is too narrow for both side by side. */
+  liftOver(stageEl) {
+    const mine = this.el.getBoundingClientRect()
+    const stage = stageEl?.isConnected ? stageEl.getBoundingClientRect() : null
+    const overlaps = stage !== null && mine.left < stage.right && stage.left < mine.right
+    // The upper half of the stage is only headroom for props and confetti
+    this.el.style.setProperty('--t3bc-lift', overlaps ? `${Math.round(stage.height * 0.52)}px` : '0px')
+  }
+
+  update({ pane, composerAnchor, composerForm, config, state, nowMs, stageEl }) {
     const cfg = config?.ticker || {}
     const placement = cfg.enabled === false ? 'hidden' : cfg.placement || 'top-left'
 
@@ -201,24 +231,23 @@ export class StatusTickerController {
     el.dataset.hyperspace = state.hyperspaceActive ? '1' : '0'
     el.dataset.scene = state.scene || 'idle'
 
-    // Quip text
+    // The action stands alone when it needs the user; otherwise it follows the quip
+    const action = tickerAction(state)
+    const needsUser = action !== null && ACTIONS[state.action].group === 'Needs you'
+    this.quipEl.style.display = needsUser ? 'none' : ''
+    setText(this.actionEl, action ?? '')
+    this.actionEl.style.display = action ? '' : 'none'
     if (working) {
-      if (state.scene === 'shielded') {
-        this.quipEl.textContent = 'Awaiting input...'
-      } else if (state.scene === 'stuck') {
-        this.quipEl.textContent = 'Retrying...'
-      } else {
-        this.quipEl.textContent = activeQuip
-      }
+      setText(this.quipEl, activeQuip)
     } else if (state.celebrating) {
-      this.quipEl.textContent = 'Cooked!'
+      setText(this.quipEl, 'Cooked!')
     } else {
-      this.quipEl.textContent = 'Idle'
+      setText(this.quipEl, 'Idle')
     }
 
     // Tokens readout
     let tokenText = ''
-    let tooltipParts = [state.toolLabel || (working ? activeQuip : 'Ready')]
+    const tooltipParts = [action ?? (working ? ACTIONS.think.label : 'Ready')]
     const tok = state.tokens || {}
     if (cfg.showTokens !== false) {
       const inStr = formatCompactTokens(tok.inputTokens)
@@ -244,11 +273,11 @@ export class StatusTickerController {
     }
 
     if (tokenText) {
-      this.tokEl.textContent = tokenText
+      setText(this.tokEl, tokenText)
       this.tokEl.style.display = ''
       this.sepEl.style.display = ''
     } else {
-      this.tokEl.textContent = ''
+      setText(this.tokEl, '')
       this.tokEl.style.display = 'none'
       this.sepEl.style.display = 'none'
     }
@@ -256,10 +285,10 @@ export class StatusTickerController {
     // Elapsed clock (uses wall-clock Date.now() so ISO startedAt diffs accurately)
     if (cfg.showElapsed !== false && working && this.localWorkStart) {
       const clockStr = formatElapsedClock(this.localWorkStart, wallNow)
-      this.timeEl.textContent = clockStr
+      setText(this.timeEl, clockStr)
       this.timeEl.style.display = clockStr ? '' : 'none'
     } else {
-      this.timeEl.textContent = ''
+      setText(this.timeEl, '')
       this.timeEl.style.display = 'none'
     }
 
@@ -267,5 +296,10 @@ export class StatusTickerController {
       tooltipParts.push(`Active subagents: ${state.activeSubagentCount}`)
     }
     el.title = tooltipParts.join('\n')
+
+    if (this.placement === 'top-left' && nowMs - this.lastLiftAt > 400) {
+      this.lastLiftAt = nowMs
+      this.liftOver(stageEl)
+    }
   }
 }

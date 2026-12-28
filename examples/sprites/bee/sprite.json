@@ -1,0 +1,26 @@
+{
+  "type": "skin",
+  "name": "Busy bee",
+  "about": "Stripes, wings and two feelers.",
+  "colors": {
+    "body": "#f6c945",
+    "hands": "#3a2f2a",
+    "a": "#3a2f2a",
+    "f": "#96714c",
+    "w": "#a9d8f5",
+    "v": "#d8f0ff"
+  },
+  "art": [
+    ".....f........f.....",
+    "......f......f......",
+    ".......f....f.......",
+    ".ww.############.ww.",
+    "wvvw############wvvw",
+    "wvvw##@######@##wvvw",
+    ".wvw##@######@##wvw.",
+    "..ww############ww..",
+    "....aaaaaaaaaaaa....",
+    "....############....",
+    "....aaaaaaaaaaaa...."
+  ]
+}

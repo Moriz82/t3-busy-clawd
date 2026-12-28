@@ -1185,7 +1185,6 @@ function renderWardrobeGrid() {
         '<div class="item-id">' + crew.id + '</div>';
       card.onclick = () => {
         state.config.crew = crew.id;
-        state.config.him = structuredClone(crew.him);
         state.config.minis = structuredClone(crew.minis);
         renderWardrobeGrid();
         scheduleRefresh(true);

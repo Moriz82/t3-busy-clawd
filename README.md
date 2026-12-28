@@ -15,10 +15,31 @@ Adapted from [`samyin999/busy-clawd`](https://github.com/samyin999/busy-clawd) (
 1. **Pure-CSS Native Themes (zero JS, portable JSONs):** Compiles pixel-art sprite sheets from `samyin999/busy-clawd`'s MIT engine into standalone T3 Code Environment Theme JSON files (`t3-busy-clawd`, `matrix`, `blue-team`, `red-team`, `hacked`) with live `:has()` activity & subagent reactivity.
 2. **Update-Proof Electron Startup Plugin (`install-plugin`):** Installs a tiny user-level launcher shim (`~/.local/bin/t3code-nightly` + `~/.local/share/applications/t3code.desktop`) using `NODE_OPTIONS="--require=..."` (immediately scrubbed before T3 Code spawns child shells). **Never touches `app.asar`**, survives every T3 Code update, uninstalls in one command, and unlocks:
    - **Works on ALL T3 Code themes** (Stock T3 Code, Ocean, Grove, Iris, Ember, Matrix, Blue/Red Team, Hacked, and custom themes).
-   - **Native "Busy Clawd" tab right inside T3 Code Settings** (Wardrobe & Themes, Ticker & Quips, Hyperspace & Subagents, Animations & FX, Plugin Status).
+   - **Native "Busy Clawd" tab right inside T3 Code Settings** (Character, Outfit, Subagents, Presets, Ticker, Hyperspace, Animations, Plugin).
    - **Customizable Status Ticker + Live Tokens In/Out** (never edits the interior of T3 Code's composer box; defaults to the top-left rim on top of the composer mirroring Clawd, and also supports below-composer bar, floating HUD, custom quip entries, and an "Exclude default quips" checkbox).
    - **Customizable Purple Hyperspace Ultracode & Workflow Visualizer** (default full-chat purple warp starfield + slim agent rail with glowing agent-to-agent interaction beams and flying packets; also supports expandable stage and compact rim ribbon).
    - **Interactive Canvas Animations & Fun FX** (flying paper planes between Clawd & minis, all 27 rotating upstream idles, 6 silly thinking antics, 9 arrival portals, clickable/pettable Clawd with heart reactions & hover status card, turn-complete pixel confetti/fireworks, live intensity scaling & typing sparks, Matrix digital-rain backdrop, and optional muted-by-default retro sound cues).
+
+## He does what your agent does
+
+Clawd shows the action the agent on screen is taking right now: editing a file, running tests, using Git, driving a browser, messaging another thread, starting an agent, waiting for your approval, and more. A paper plane flies only when a message is really sent, an agent is started, or a result comes back.
+
+![Every action](docs/actions.png)
+
+## A character for every provider and model
+
+Opus, Sonnet, Haiku, Fable, Mythos, Codex (Astra, Sol, Terra, Luna), Antigravity (Neon, Carbon, Helium, Hydrogen), Grok, DeepSeek and others each have their own avatar. Clawd becomes the model running the thread, and each helper becomes the model of its agent. Change any of them, or pin one character for everything, in **Settings -> Busy Clawd -> Character**.
+
+![All avatars](docs/avatars.png)
+
+### Bring your own sprite
+
+```sh
+node bin/t3-busy-clawd.mjs sprite new my-sprite          # colours and a few pixels, animates everywhere
+node bin/t3-busy-clawd.mjs sprite new my-sheet --sheet   # your own PNG sprite sheet
+```
+
+Your sprite appears in Settings right away and updates each time you save it. The full guide is in [docs/SPRITES.md](docs/SPRITES.md), with working examples in [examples/sprites](examples/sprites).
 
 ## New Visuals & Native Settings
 
@@ -28,7 +49,7 @@ Adapted from [`samyin999/busy-clawd`](https://github.com/samyin999/busy-clawd) (
 
 ### Purple Hyperspace Ultracode & Multi-Agent Interactions (Works on All Themes)
 
-By default this appears only while the thread on screen runs with T3 Code's Ultracode option, or has a running workflow. Set **When Hyperspace activates** to **Any 2+ Agents Too** to also show it for ordinary subagent groups, labelled `SWARM`.
+By default this appears only while the thread on screen runs with T3 Code's Ultracode option, or has a running workflow. Set **When it appears** to **Also with 2 or more agents** to show it for ordinary subagent groups too, labelled `Agents at work`.
 
 ![Purple Hyperspace Ultracode visualizer on stock T3 Code](docs/hyperspace-ultracode.png)
 
@@ -36,7 +57,13 @@ By default this appears only while the thread on screen runs with T3 Code's Ultr
 
 ### Native Busy Clawd Tab Inside T3 Code Settings
 
+Every option has a live preview. The stage at the top can play any action with any number of agents.
+
 ![Native Busy Clawd tab inside T3 Code Settings](docs/native-settings-tab.png)
+
+Helpers have their own page: avatar, outfit, size, names, status and what happens when there are many. A squad dresses only the helpers. **Presets -> Full looks** dresses everyone at once.
+
+![Subagent settings](docs/settings-subagents.png)
 
 ## Included themes
 

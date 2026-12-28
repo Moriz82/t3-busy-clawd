@@ -1,16 +1,18 @@
+import { ACTIONS } from '../activity.mjs'
+import { resolveAvatarId } from '../avatars/index.js'
+import { drawPlane, HEADROOM, Pen } from './action-art.js'
+import { actionOf, helperOutfits, helperParts, helperWidth, isStanding, leadParts, nextPose, paintParts, stillAt } from './actions.js'
+import { Crew, EventFeed, mayChange } from './stage-crew.js'
 import { formatCompactTokens } from './ticker.js'
 
-/**
- * Universal high-FPS Live Canvas renderer for Busy Clawd & Helper Minis.
- * Runs across ALL T3 Code themes using window.__T3BC_ENGINE__ (upstream samyin999/busy-clawd + cyber wardrobe).
- * Features:
- * - All 27 rotating upstream idles, 6 silly thinking antics, and 9 arrival portals
- * - Real upstream flying paper planes between Clawd and helper minis
- * - Interactive click/pet reactions (floating pixel hearts/stars + cheer) + hover status card
- * - Turn-complete pixel confetti & firework bursts
- * - Live intensity scaling (typing sparks + adaptive cadence)
- * - Subagent swarm management (1..maxMinis full helpers + tiny laptop riders + overflow pill)
- */
+/** Canvas pixels to one of the engine's. */
+const SCALE = 2
+/** Actions in which his hands really type. */
+const TYPING = new Set(['edit', 'write', 'command', 'test', 'git', 'reply', 'message', 'issue', 'pr'])
+/** How long an agent that was just started may take to turn up before its plane leaves without it. */
+const AWAITS_MS = 2500
+
+/** The live stage on the message box: him, his helpers, the planes between them, and the hover card. */
 export class ClawdCanvasController {
   constructor({ sound, onOpenSettings, onToggleHyperspacePreview }) {
     this.sound = sound
@@ -23,11 +25,20 @@ export class ClawdCanvasController {
     this.ctx = null
     this.hitEl = null
     this.badgeEl = null
+    this.namesEl = null
     this.tooltipEl = null
 
-    this.startedAt = performance.now()
     this.lastFrameAt = 0
-    this.lastThreadId = null
+    this.lastThreadId = undefined
+    this.feed = new EventFeed(Date.now())
+    this.crew = new Crew()
+    this.isNewThread = true
+
+    // What he is doing: the pose now, the one before, and when it changed. The clock runs faster the busier he is.
+    this.pose = { action: 'idle', t: 0, screen: null }
+    this.from = null
+    this.changedAt = -Infinity
+    this.clock = 0
 
     // Animation state machine
     this.arrival = null // { which, startMs }
@@ -37,11 +48,8 @@ export class ClawdCanvasController {
     this.activeSilly = null // { which, startMs }
     this.nextSillyAt = 0
 
-    // Paper planes & helper reads
-    this.planes = [] // { to, startMs, flies, from, place, isDiving }
-    this.helperReads = new Map() // helperIndex -> { how, startMs }
-    this.lastPlaneAt = 0
-    this.lastSubCount = 0
+    this.planes = [] // { from: agentId | 'lead' | 'away', to: the same, startMs, lasts }
+    this.awaiting = [] // delegate events whose agent has not turned up yet
 
     // Celebrations, petting, sparks & confetti particles
     this.wasWorking = false
@@ -96,21 +104,34 @@ export class ClawdCanvasController {
     }
   }
 
-  launchPaperPlane(nowMs, visibleMinis, computer) {
-    const engine = this.getEngine()
-    if (!engine || visibleMinis <= 0) return
-    const targetIdx = Math.floor(Math.random() * visibleMinis)
-    const comp = engine.computerAt(computer || 0)
-    const from = engine.thrownFrom ? engine.thrownFrom(comp.place, false) : [16, 26]
-    const flies = engine.fliesFor ? engine.fliesFor(targetIdx) : 7.5 + targetIdx * 1.2
-    this.planes.push({
-      to: targetIdx + 1,
-      place: targetIdx,
-      startMs: nowMs,
-      flies,
-      from,
-      isDiving: false,
-    })
+  /** Sends a plane for each new event: out to the agent's mini, back from it, or over the edge if it has none. */
+  playEvents(state, nowMs) {
+    const events = this.awaiting.concat(this.feed.take(state.events, Date.now()).map(event => ({ event, until: nowMs + AWAITS_MS })))
+    this.awaiting = []
+    for (const one of events) {
+      const { kind, agentId } = one.event
+      const mini = agentId ? this.crew.of(agentId) : undefined
+      if (kind === 'delegate' && agentId && !mini && this.crew.present().length < this.cap && nowMs < one.until) {
+        this.awaiting.push(one)
+        continue
+      }
+      const other = mini ? agentId : 'away'
+      const lasts = mini ? 750 + this.crew.minis.indexOf(mini) * 140 : 900
+      this.planes.push({ from: kind === 'result' ? other : 'lead', to: kind === 'result' ? 'lead' : other, startMs: nowMs, lasts })
+      // One that is being hired comes up as its ticket lands.
+      if (kind === 'delegate' && mini && nowMs - mini.bornAt < AWAITS_MS) mini.risesAt = nowMs + lasts
+    }
+  }
+
+  /** Where a plane starts or lands, from the left of the canvas. */
+  planeSpot(who, engine, leadX, each) {
+    if (who === 'lead') {
+      const [x, y] = isStanding(this.pose.action) ? [8, 36] : engine.computerAt(this.computer).place.stub
+      return [leadX + engine.LEFT + x - 9, y - 5]
+    }
+    const mini = this.crew.of(who)
+    if (!mini) return [leadX - 26, -44]
+    return [leadX - (mini.at + 1) * each + (each * 20) / 38, 48 - (23 * each) / 38]
   }
 
   ensureMounted(composerAnchor, config) {
@@ -147,9 +168,9 @@ export class ClawdCanvasController {
         const now = performance.now()
         this.petCount++
         this.petUntil = now + 1800
-        this.celebrateCheer = this.petCount % 4
+        this.celebrateCheer = 0
         const cw = this.canvas ? this.canvas.width : 128
-        this.spawnParticles('pet', cw - 42, 42, 12)
+        this.spawnParticles('pet', cw - (96 - 36) * SCALE, (HEADROOM + 20) * SCALE, 12)
         if (this.sound) this.sound.play('pet', this.latestConfig)
       })
 
@@ -173,12 +194,16 @@ export class ClawdCanvasController {
       tooltip.addEventListener('mouseenter', showCard)
       tooltip.addEventListener('mouseleave', scheduleHide)
 
-      wrap.append(badge, canvas, hit, tooltip)
+      const names = document.createElement('div')
+      names.className = 't3bc-mini-names'
+
+      wrap.append(badge, canvas, names, hit, tooltip)
       this.wrapEl = wrap
       this.canvas = canvas
       this.ctx = canvas.getContext('2d')
       this.hitEl = hit
       this.badgeEl = badge
+      this.namesEl = names
       this.tooltipEl = tooltip
     }
 
@@ -228,10 +253,10 @@ export class ClawdCanvasController {
     const head = document.createElement('div')
     head.className = 't3bc-hc-head'
     const title = document.createElement('strong')
-    title.textContent = state.working ? state.toolLabel || 'Working' : 'Busy Clawd'
+    title.textContent = describe(state.action, state.actionDetail)
     const tag = document.createElement('span')
     tag.className = 't3bc-hc-tag'
-    tag.textContent = state.scene || 'idle'
+    tag.textContent = ACTIONS[actionOf(state.action)].group
     head.append(title, tag)
 
     const meta = document.createElement('div')
@@ -249,8 +274,12 @@ export class ClawdCanvasController {
         const dot = document.createElement('span')
         dot.className = `t3bc-hc-dot is-${s.status || 'running'}`
         const lbl = document.createElement('span')
-        lbl.textContent = s.title || s.id
-        row.append(dot, lbl)
+        lbl.className = 't3bc-hc-name'
+        lbl.textContent = s.title || 'Agent'
+        const does = document.createElement('span')
+        does.className = 't3bc-hc-does'
+        does.textContent = s.action ? describe(s.action, s.actionDetail) : ''
+        row.append(dot, lbl, does)
         list.appendChild(row)
       }
       if (subs.length > 5) {
@@ -298,12 +327,62 @@ export class ClawdCanvasController {
     this.tooltipEl.appendChild(actions)
   }
 
-  resolveOutfit(config, engine) {
-    const him = { ...(config?.him || {}) }
-    const minis = Array.isArray(config?.minis)
-      ? [0, 1, 2, 3, 4].map(i => ({ ...(config.minis[i] || {}) }))
-      : [{}, {}, {}, {}, {}]
-    return engine.everyoneFrom ? engine.everyoneFrom({ him, minis }) : { him, minis }
+  /** What he does while he only stands there or thinks for long: the engine's idles, antics and arrivals. */
+  pastime(engine, config, nowMs, tick) {
+    const isLively = config.effects.idleLife !== false
+    const { action } = this.pose
+    if (action !== 'think') this.thinkStartMs = this.activeSilly = null
+    if (action === 'think') {
+      if (this.thinkStartMs === null) {
+        this.thinkStartMs = nowMs
+        this.nextSillyAt = nowMs + 4500 + Math.random() * 4000
+      }
+      if (!isLively) return {}
+      if (!this.activeSilly && nowMs >= this.nextSillyAt) this.activeSilly = { which: Math.floor(Math.random() * engine.SILLIES.length), startMs: nowMs }
+      if (!this.activeSilly) return {}
+      const t = (nowMs - this.activeSilly.startMs) / 100
+      if (t < engine.SILLIES[this.activeSilly.which].lasts) return { between: { silly: { which: this.activeSilly.which, t, into: 1 } } }
+      this.activeSilly = null
+      this.nextSillyAt = nowMs + 6000 + Math.random() * 5000
+      return {}
+    }
+    if (action !== 'idle') {
+      this.activeIdle = this.arrival = null
+      return {}
+    }
+    if (this.arrival) {
+      const t = (nowMs - this.arrival.startMs) / 33.3
+      if (t < engine.ARRIVALS[this.arrival.which].lasts) return { between: { arriving: { which: this.arrival.which, t } } }
+      this.arrival = null
+    }
+    const pinned = config.idle && config.idle !== 'default' ? config.idle : null
+    if (pinned) {
+      const which = engine.IDLES.findIndex(item => item.id === pinned)
+      return which < 0 ? {} : { idle: { which, t: tick % engine.IDLES[which].lasts, into: 1, free: 0 } }
+    }
+    if (!isLively) return {}
+    if (!this.activeIdle && nowMs >= this.nextIdleAt) this.activeIdle = { which: Math.floor(Math.random() * engine.IDLES.length), startMs: nowMs }
+    if (!this.activeIdle) return {}
+    const { which, startMs } = this.activeIdle
+    const t = (nowMs - startMs) / 100
+    if (t < engine.IDLES[which].lasts) return { idle: { which, t, into: 1, free: 0 } }
+    this.activeIdle = null
+    this.nextIdleAt = nowMs + 3200 + Math.random() * 4800
+    return {}
+  }
+
+  /** The names under the minis' own sky, as real text so it stays sharp in the app's font. */
+  renderNames(show, cssPerUnit, each) {
+    const minis = show ? this.crew.present().filter(mini => mini.agent?.title) : []
+    while (this.namesEl.childElementCount > minis.length) this.namesEl.lastElementChild.remove()
+    minis.forEach((mini, i) => {
+      const label = this.namesEl.children[i] ?? this.namesEl.appendChild(document.createElement('span'))
+      if (label.textContent !== mini.agent.title) label.textContent = label.title = mini.agent.title
+      const place = `${Math.round((96 + mini.at * each) * cssPerUnit)}px`
+      if (label.style.right !== place) label.style.right = place
+      label.style.width = `${Math.round(each * cssPerUnit) - 3}px`
+      label.style.bottom = `${Math.round((each / 38) * 31 * cssPerUnit)}px`
+    })
   }
 
   update({ composerAnchor, config, state, nowMs, reducedMotion }) {
@@ -318,72 +397,80 @@ export class ClawdCanvasController {
 
     if (!this.ensureMounted(composerAnchor, config)) return
 
-    // Trigger arrival portal when switching threads
     if (state.threadId !== this.lastThreadId) {
       this.triggerArrival(nowMs, config)
-      // The previous thread did not finish, we only stopped looking at it: no confetti.
+      // The previous thread did not finish, we only stopped looking at it: no confetti, no old planes, no goodbyes.
       this.wasWorking = false
+      this.feed = new EventFeed(Date.now())
+      this.crew = new Crew()
+      this.planes = []
+      this.awaiting = []
+      this.isNewThread = true
+      this.lastThreadId = state.threadId
     }
-    this.lastThreadId = state.threadId
 
     const fxCfg = config.effects || {}
+    const subsCfg = config.subagents
     const working = Boolean(state.working)
-    const activeSubs = Math.max(0, Number(state.activeSubagentCount) || 0)
+    this.computer = Math.max(0, Math.min(engine.COMPUTERS - 1, Number(config.computer) || 0))
 
     // Detect work start / turn-complete celebrations
     if (working && !this.wasWorking) {
       this.workBeganAt = nowMs
-      this.activeIdle = null
-      this.arrival = null
+      this.celebrateUntil = 0
     } else if (!working && this.wasWorking) {
-      const workedMs = nowMs - this.workBeganAt
-      if (fxCfg.celebrations !== false && workedMs > 1200) {
+      if (fxCfg.celebrations !== false && nowMs - this.workBeganAt > 1200) {
         this.celebrateUntil = nowMs + 3400
-        this.celebrateCheer = Math.floor(Math.random() * (engine.CHEER?.turns?.length || 1))
-        const cw = this.canvas ? this.canvas.width : 128
-        this.spawnParticles('confetti', cw - 44, 34, 24)
+        this.celebrateCheer = Math.floor(Math.random() * engine.CHEER.turns.length)
+        if (!reducedMotion) this.spawnParticles('confetti', this.canvas.width - 60 * SCALE, (HEADROOM + 16) * SCALE, 24)
         if (this.sound) this.sound.play('done', config)
       }
     }
     this.wasWorking = working
 
-    // Detect subagent spawn -> fly a paper plane & optional spawn chime
-    const maxMinis = config.showMinis === false ? 0 : Math.max(1, Math.min(4, Number(config.maxMinis) || 4))
+    // Agents beside him
+    const activeSubs = Math.max(0, Number(state.activeSubagentCount) || 0)
     const overflowMode = config.overflowMode || 'swarm'
-    const cap = overflowMode === 'badge' ? Math.min(1, maxMinis) : maxMinis
-    const visibleMinis = Math.min(cap, activeSubs)
-    const isOverflow = activeSubs > cap && cap > 0
+    const maxMinis = config.showMinis === false ? 0 : Math.max(1, Math.min(4, Number(config.maxMinis) || 4))
+    this.cap = overflowMode === 'badge' ? Math.min(1, maxMinis) : maxMinis
+    const isOverflow = activeSubs > this.cap && this.cap > 0
+    const agents = state.activeSubagents.concat(Array(Math.max(0, activeSubs - state.activeSubagents.length)).fill(null))
+    const isPopulating = this.isNewThread && agents.length > 0
+    const before = this.crew.present().length
+    this.crew.sync(agents, this.cap, nowMs, this.isNewThread || reducedMotion)
+    if (isPopulating || working) this.isNewThread = false
+    if (!isPopulating && this.crew.present().length > before && this.sound) this.sound.play('spawn', config)
 
-    if (activeSubs > this.lastSubCount && activeSubs > 0) {
-      if (fxCfg.paperPlanes !== false && visibleMinis > 0) {
-        this.launchPaperPlane(nowMs, visibleMinis, config.computer)
-      }
-      if (this.sound) this.sound.play('spawn', config)
-    }
-    this.lastSubCount = activeSubs
+    if (fxCfg.paperPlanes !== false && !reducedMotion) this.playEvents(state, nowMs)
 
-    // Periodic paper planes while coordinating helpers
-    if (
-      fxCfg.paperPlanes !== false &&
-      visibleMinis > 0 &&
-      (working || state.hyperspaceActive) &&
-      nowMs - this.lastPlaneAt > (state.hyperspaceActive ? 2800 : 5200)
-    ) {
-      this.lastPlaneAt = nowMs
-      this.launchPaperPlane(nowMs, visibleMinis, config.computer)
+    // What he does. An action stays for a moment, so that a quick one can be seen.
+    const isCelebrating = nowMs < this.celebrateUntil || nowMs < this.petUntil
+    const wanted = isCelebrating && !working ? 'done' : actionOf(state.action)
+    if (wanted !== this.pose.action && mayChange(wanted, this.changedAt, nowMs)) {
+      this.from = this.pose
+      this.pose = nextPose(this.pose, wanted)
+      this.changedAt = nowMs
+      this.arrival = null
     }
 
     // Throttle frame redraw smoothly (30fps active / animating, 12fps calm idle)
     const isAnimatingFast =
       working ||
+      isCelebrating ||
       this.particles.length > 0 ||
       this.planes.length > 0 ||
       this.arrival !== null ||
-      nowMs < this.celebrateUntil ||
-      nowMs < this.petUntil
+      nowMs - this.changedAt < 600 ||
+      this.crew.isMoving(nowMs)
     const minFrameMs = reducedMotion ? 250 : isAnimatingFast ? 33 : 80
     if (nowMs - this.lastFrameAt < minFrameMs) return
+    const elapsed = Math.min(250, nowMs - this.lastFrameAt)
     this.lastFrameAt = nowMs
+
+    const speedBoost = fxCfg.intensityScaling !== false ? 1 + (state.activityIntensity || 0) * 0.45 : 1
+    this.clock += (elapsed / 100) * speedBoost
+    this.pose.t = reducedMotion ? stillAt(this.pose.action) : this.pose.t + (elapsed / 100) * speedBoost
+    this.crew.step(nowMs, reducedMotion ? Infinity : elapsed)
 
     // Update hover card periodically while visible
     if (this.hoverVisible && nowMs - this.lastTooltipUpdate > 700) {
@@ -391,262 +478,130 @@ export class ClawdCanvasController {
       this.renderTooltip(state, config)
     }
 
-    const scaleFactor = Math.max(50, Math.min(200, Number(config.size) || 100)) / 100
+    const each = helperWidth(engine, subsCfg.size)
+    const leadX = Math.ceil(this.crew.room() * each)
+    const unitW = leadX + engine.WIDTH
+    const unitH = engine.HEIGHT + HEADROOM
     const isNarrow = Boolean(composerAnchor.closest('[data-side-chat-pane]'))
-    const narrowMul = isNarrow ? 0.78 : 1
-    const unitW = engine.WIDTH + visibleMinis * engine.HELPER_WIDTH
-    const unitH = engine.HEIGHT
-    const pxScale = 2
-    const cssW = Math.round(((unitW * 4) / 3) * scaleFactor * narrowMul)
-    const cssH = Math.round(((unitH * 4) / 3) * scaleFactor * narrowMul)
-
-    // Extra headroom above Clawd for hearts/confetti/sparks
-    const padTop = 26
-    const canvasW = unitW * pxScale
-    const canvasH = (unitH + padTop) * pxScale
+    const cssPerUnit = ((4 / 3) * Math.max(50, Math.min(200, Number(config.size) || 100)) * (isNarrow ? 0.78 : 1)) / 100
+    const canvasW = unitW * SCALE
+    const canvasH = unitH * SCALE
     if (this.canvas.width !== canvasW || this.canvas.height !== canvasH) {
+      // What floats there stays where it was over him.
+      for (const particle of this.particles) particle.x += canvasW - this.canvas.width
       this.canvas.width = canvasW
       this.canvas.height = canvasH
     }
-    const cssCanvasH = Math.round(cssH * ((unitH + padTop) / unitH))
-    this.canvas.style.width = `${cssW}px`
-    this.canvas.style.height = `${cssCanvasH}px`
+    this.canvas.style.width = `${Math.round(unitW * cssPerUnit)}px`
+    this.canvas.style.height = `${Math.round(unitH * cssPerUnit)}px`
 
     // Align hit-box strictly over Clawd (rightmost WIDTH units)
-    const clawdCssW = Math.round(((engine.WIDTH * 4) / 3) * scaleFactor * narrowMul)
-    this.hitEl.style.width = `${clawdCssW}px`
-    this.hitEl.style.height = `${cssH}px`
+    this.hitEl.style.width = `${Math.round(engine.WIDTH * cssPerUnit)}px`
+    this.hitEl.style.height = `${Math.round(engine.HEIGHT * cssPerUnit)}px`
     this.hitEl.style.pointerEvents = fxCfg.interactive === false ? 'none' : 'auto'
+    this.renderNames(subsCfg.showNames, cssPerUnit, each)
 
     // Overflow badge beside minis
     if (isOverflow) {
-      const extra = activeSubs - cap
-      this.badgeEl.textContent = overflowMode === 'badge' ? `×${activeSubs}` : `+${extra} (${activeSubs})`
+      this.badgeEl.textContent = overflowMode === 'badge' ? `×${activeSubs}` : `+${activeSubs - this.cap} (${activeSubs})`
       this.badgeEl.style.display = 'inline-flex'
     } else {
       this.badgeEl.style.display = 'none'
     }
 
-    // Cadence boost with live intensity scaling
-    const speedBoost = fxCfg.intensityScaling !== false ? 1 + (state.activityIntensity || 0) * 0.45 : 1
-    const tenths = ((nowMs - this.startedAt) / 100) * speedBoost
-    const tInt = Math.floor(tenths)
-    const computer = Number.isInteger(Number(config.computer)) ? Math.max(0, Math.min(engine.COMPUTERS - 1, Number(config.computer))) : 0
-    const everyone = this.resolveOutfit(config, engine)
-
-    // Build live helper minis + optional tiny swarm riders
-    const helpers = []
-    const tiny = []
-    let tinyId = 100
-    for (let i = 0; i < visibleMinis; i++) {
-      const readObj = this.helperReads.get(i)
-      let reads
-      if (readObj) {
-        const rt = (nowMs - readObj.startMs) / 100
-        const maxDur = engine.READS?.[readObj.how] ?? 13
-        if (rt < maxDur) reads = { how: readObj.how, age: rt, t: rt }
-        else this.helperReads.delete(i)
-      }
-      helpers.push({
-        id: i + 1,
-        look: i,
-        wears: everyone.minis[i] || {},
-        age: 40 + tInt + i * 7,
-        place: i,
-        isBlinking: (tInt + i * 19) % 74 === 0,
-        ...(reads ? { reads } : {}),
-      })
-      if (isOverflow && overflowMode !== 'badge') {
-        const seats = i < 2 ? [0, 1] : [i % 2]
-        for (const seat of seats) {
-          tiny.push({
-            id: tinyId++,
-            of: i + 1,
-            age: 20 + tInt + tinyId * 5,
-            seat,
-            isBlinking: (tInt + tinyId * 11) % 63 === 0,
-          })
-        }
-      }
-    }
-
-    // Update flying paper planes -> trigger helper reading when a plane lands!
-    const activePlanes = []
-    for (const pl of this.planes) {
-      const pt = (nowMs - pl.startMs) / 100
-      const lands = engine.landsAt ? engine.landsAt(pl) : 4 + pl.flies
-      if (pt >= lands) {
-        if (pl.place < visibleMinis && !this.helperReads.has(pl.place)) {
-          this.helperReads.set(pl.place, { how: 'page', startMs: nowMs })
-        }
-      } else {
-        activePlanes.push({ ...pl, t: pt })
-      }
-    }
-    this.planes = this.planes.filter(pl => {
-      const pt = (nowMs - pl.startMs) / 100
-      const lands = engine.landsAt ? engine.landsAt(pl) : 4 + pl.flies
-      return pt < lands
+    // Planes that landed: a mini opens its one and reads it.
+    this.planes = this.planes.filter(plane => {
+      if (nowMs < plane.startMs + plane.lasts) return true
+      const mini = plane.to === 'lead' ? undefined : this.crew.of(plane.to)
+      if (mini && mini.goneAt === null && mini.risesAt + 200 < nowMs) mini.reads = { how: 'page', at: nowMs }
+      return false
     })
 
-    // Determine scene + between state
-    const scene = state.scene || 'idle'
-    const isCelebrating = nowMs < this.celebrateUntil || nowMs < this.petUntil
-    const swarm =
-      isOverflow && overflowMode === 'swarm' && engine.swarmOf
-        ? engine.swarmOf(0, activeSubs, tInt)
-        : undefined
-    const crew = {
-      helpers,
-      tiny,
-      room: visibleMinis,
-      most: engine.MOST_HELPERS,
-      ...(swarm ? { swarm } : {}),
+    const tick = Math.floor(this.clock)
+    const lead = resolveAvatarId(state, config.avatars)
+    const helperMap = { ...config.avatars, lead: 'auto' }
+    const avatarOf = agent =>
+      subsCfg.avatarMode === 'lead' ? lead : subsCfg.avatarMode === 'fixed' ? subsCfg.avatar : agent ? resolveAvatarId(agent, helperMap) : lead
+    const outfits = helperOutfits(config)
+    const parts = []
+    const riders = []
+    this.crew.minis.forEach((mini, i) => {
+      if (mini.reads && nowMs - mini.reads.at > engine.READS.page * 100) mini.reads = null
+      const { drop, stride, leaving } = Crew.stance(mini, nowMs, engine.HEIGHT)
+      const seats = isOverflow && overflowMode !== 'badge' && mini.goneAt === null ? (i < 2 ? [0, 1] : [i % 2]) : []
+      const tiny = seats.map(seat => {
+        const id = 100 + i * 2 + seat
+        return { id, of: 0, age: 20 + tick + id * 5, seat, isBlinking: (tick + id * 11) % 63 === 0 }
+      })
+      riders.push(...tiny.map(one => ({ ...one, of: mini.look })))
+      const read = mini.reads ? (nowMs - mini.reads.at) / 100 : 0
+      const own = helperParts(
+        engine,
+        {
+          colour: mini.look,
+          age: reducedMotion ? 40 : this.clock + mini.look * 7,
+          action: mini.action,
+          status: mini.agent?.status,
+          avatar: avatarOf(mini.agent),
+          outfit: outfits[mini.look % 5],
+          reads: mini.reads ? { how: mini.reads.how, age: read, t: read } : undefined,
+          drop,
+          stride,
+          leaving,
+          isBlinking: (tick + mini.look * 19) % 74 === 0,
+          tiny,
+        },
+        { size: subsCfg.size, actOut: subsCfg.actOut && mini.action !== null, showStatus: subsCfg.showStatus },
+      )
+      const x = leadX - (mini.at + 1) * each
+      for (const [px, py, w, h, color] of own) parts.push([px + x, py, w, h, color])
+    })
+
+    const { idle, between } = reducedMotion ? {} : this.pastime(engine, config, nowMs, tick)
+    const ownParts = leadParts(engine, {
+      pose: this.pose,
+      from: this.from,
+      since: reducedMotion ? Infinity : nowMs - this.changedAt,
+      computer: this.computer,
+      outfit: config.him ?? {},
+      avatar: lead,
+      helpers: this.crew.minis.map((mini, i) => ({ id: mini.look, age: (nowMs - mini.bornAt) / 100 + 40, place: i, ...(mini.goneAt !== null && { leaving: (nowMs - mini.goneAt) / 100 }) })),
+      swarm: isOverflow && overflowMode === 'swarm' ? engine.swarmOf(0, activeSubs, tick) : undefined,
+      helper: { avatar: avatarOf(null), outfit: outfits[this.crew.minis.length % 5] },
+      idle,
+      isBlinking: tick % 62 === 0,
+      between: { cheer: this.celebrateCheer, ...between },
+    })
+    for (const [x, y, w, h, color] of ownParts) parts.push([x + leadX, y, w, h, color])
+
+    if (this.planes.length > 0) {
+      const pen = new Pen()
+      for (const plane of this.planes) {
+        const from = this.planeSpot(plane.from, engine, leadX, each)
+        const to = this.planeSpot(plane.to, engine, leadX, each)
+        const isAway = plane.from === 'away' || plane.to === 'away'
+        drawPlane(pen, { from, to, lift: isAway ? 0 : 16 }, (nowMs - plane.startMs) / plane.lasts)
+      }
+      parts.push(...pen.parts)
     }
 
-    const between = {
-      outfit: everyone.him,
-      ...(activePlanes.length > 0 ? { planes: activePlanes } : {}),
-    }
-    let drawScene = scene
-    let shown
-    let idleArg
-    const blink = tInt % 62 === 0
-
-    // Arrival animation takes precedence briefly when entering a thread while idle
-    if (this.arrival && !working && !isCelebrating) {
-      const arr = engine.ARRIVALS[this.arrival.which]
-      const at = (nowMs - this.arrival.startMs) / 33.3
-      if (arr && at < arr.lasts) {
-        drawScene = 'idle'
-        between.arriving = { which: this.arrival.which, t: at }
-      } else {
-        this.arrival = null
-      }
-    } else if (isCelebrating && !working) {
-      drawScene = 'done'
-      between.cheer = this.celebrateCheer
-    } else if (scene === 'think') {
-      // Silly thinking antics during long thinks (> 4.5s)
-      if (!this.thinkStartMs) {
-        this.thinkStartMs = nowMs
-        this.nextSillyAt = nowMs + 4500 + Math.random() * 4000
-      }
-      if (fxCfg.idleLife !== false && engine.SILLIES?.length) {
-        if (!this.activeSilly && nowMs >= this.nextSillyAt) {
-          this.activeSilly = {
-            which: Math.floor(Math.random() * engine.SILLIES.length),
-            startMs: nowMs,
-          }
-        }
-        if (this.activeSilly) {
-          const sDef = engine.SILLIES[this.activeSilly.which]
-          const st = (nowMs - this.activeSilly.startMs) / 100
-          if (sDef && st < sDef.lasts) {
-            between.silly = { which: this.activeSilly.which, t: st, into: 1 }
-          } else {
-            this.activeSilly = null
-            this.nextSillyAt = nowMs + 6000 + Math.random() * 5000
-          }
-        }
-      }
-      shown = { act: 'code', t: 18 }
-      between.aloft = 1
-    } else {
-      this.thinkStartMs = null
-      this.activeSilly = null
-
-      if (scene === 'idle') {
-        const pinnedIdle = config.idle && config.idle !== 'default' ? config.idle : null
-        if (pinnedIdle === 'none' || pinnedIdle === 'stand') {
-          idleArg = undefined
-        } else if (pinnedIdle) {
-          const idx = engine.IDLES.findIndex(item => item.id === pinnedIdle)
-          if (idx >= 0) {
-            const chosen = engine.IDLES[idx]
-            idleArg = { which: idx, t: Math.floor(tenths) % chosen.lasts, into: 1, free: 0 }
-          }
-        } else if (fxCfg.idleLife !== false && engine.IDLES?.length) {
-          // Rotate naturally through all 27 upstream idles!
-          if (!this.activeIdle && nowMs >= this.nextIdleAt) {
-            this.activeIdle = {
-              which: Math.floor(Math.random() * engine.IDLES.length),
-              startMs: nowMs,
-            }
-          }
-          if (this.activeIdle) {
-            const chosen = engine.IDLES[this.activeIdle.which]
-            const it = (nowMs - this.activeIdle.startMs) / 100
-            if (chosen && it < chosen.lasts) {
-              idleArg = { which: this.activeIdle.which, t: it, into: 1, free: 0 }
-            } else {
-              this.activeIdle = null
-              this.nextIdleAt = nowMs + 3200 + Math.random() * 4800
-            }
-          }
-        }
-      } else if (scene === 'swarm') {
-        drawScene = 'team'
-        shown = { act: 'team', t: tInt }
-      } else if (scene === 'plan') {
-        drawScene = 'think'
-        shown = { act: 'plan', t: tInt }
-        between.aloft = 0
-      } else if (scene === 'shielded') {
-        shown = { act: 'shield', t: tInt, before: { act: 'command', t: 16 } }
-      } else if (scene === 'compact') {
-        between.press = { n: 1, p: tInt % engine.ROUND, up: 1, sat: 1 }
-      } else if (scene === 'sleep') {
-        between.cap = 1
-        between.aloft = 1
-      } else if (scene === 'mouse') {
-        shown = { act: 'mouse', t: tInt, way: 0 }
-        between.mouse = 0
-      } else if (['command', 'code', 'read', 'web', 'reply', 'team', 'stuck'].includes(scene)) {
-        shown = { act: scene, t: tInt }
-      }
-    }
-
-    // Typing sparks when actively coding/running commands with intensity scaling
+    // Sparks off the keys, only while he really types
     if (
       fxCfg.intensityScaling !== false &&
+      !reducedMotion &&
       working &&
-      ['command', 'code', 'reply', 'team', 'swarm'].includes(scene) &&
+      TYPING.has(this.pose.action) &&
       nowMs - this.lastSparkAt > Math.max(180, 750 - (state.activityIntensity || 0.3) * 520)
     ) {
       this.lastSparkAt = nowMs
-      this.spawnParticles('spark', canvasW - 34, canvasH - 22, 2 + Math.round((state.activityIntensity || 0) * 3))
+      const [x, y] = engine.computerAt(this.computer).place.hands[1] ?? [18, 38]
+      this.spawnParticles('spark', (leadX + engine.LEFT + x + 2) * SCALE, (HEADROOM + y) * SCALE, 2 + Math.round((state.activityIntensity || 0) * 3))
     }
-
-    // Compute upstream parts and draw crisply onto canvas
-    const parts = engine.frame(
-      drawScene,
-      isCelebrating ? Math.floor(((nowMs - (this.celebrateUntil > nowMs ? this.celebrateUntil - 3400 : this.petUntil - 1800)) / 95)) % 16 : tInt,
-      computer,
-      shown,
-      crew,
-      0,
-      idleArg,
-      blink,
-      between,
-    )
 
     const ctx = this.ctx
     ctx.clearRect(0, 0, canvasW, canvasH)
-    const spriteFx = config.fx || 'none'
-    const yOff = padTop * pxScale
-
-    // Optional Hacked theme glitch jitter on occasional frames
-    const glitchFrame = spriteFx === 'hacked' && tInt % 47 === 0
-
-    for (const [x, y, w, h, rawColor] of parts) {
-      const color = engine.remapSpriteColor ? engine.remapSpriteColor(rawColor, spriteFx) : rawColor
-      let dx = Math.round(x * pxScale)
-      const dy = Math.round(y * pxScale) + yOff
-      if (glitchFrame && y >= 14 && y <= 24) dx += 4
-      ctx.fillStyle = color
-      ctx.fillRect(dx, dy, Math.max(1, Math.round(w * pxScale)), Math.max(1, Math.round(h * pxScale)))
-    }
+    const fx = config.fx || 'none'
+    paintParts(ctx, engine, parts, { scale: SCALE, top: HEADROOM * SCALE, fx, jitter: fx === 'hacked' && tick % 47 === 0 ? 4 : 0 })
 
     // Render & step confetti, pet hearts, and typing sparks
     if (this.particles.length > 0) {
@@ -679,4 +634,9 @@ export class ClawdCanvasController {
       this.particles = next
     }
   }
+}
+
+function describe(action, detail) {
+  const { label } = ACTIONS[actionOf(action)]
+  return detail ? `${label}: ${detail}` : label
 }

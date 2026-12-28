@@ -1,737 +1,653 @@
 /**
- * Purple Hyperspace Ultracode & Multi-Agent Workflow Visualizer + Optional Matrix Digital-Rain Canvas.
- * Works across ALL T3 Code themes and supports customizable looks:
- * - 'backdrop-rail' (default): Full-chat subtle purple warp starfield + slim agent interaction rail
- * - 'stage': Expandable Purple Hyperspace stage panel right above the composer
- * - 'ribbon': Compact ~48px purple warp ribbon along the top rim of the composer
- * - 'off': Disabled
+ * What fills the chat while many agents work, and the Matrix rain.
+ * Looks: 'backdrop-rail' (stars behind the messages, agents in a rail), 'stage' (agents on a panel above the message box),
+ * 'ribbon' (a strip along the message box) and 'off'.
  */
+import { ACTIONS } from '../activity.mjs'
+import { castFrame, listAvatars, resolveAvatarId } from '../avatars/index.js'
+import { Backdrop, fitCanvas, isDarkBehind } from './backdrop.js'
 import { hyperspaceTitle } from './scope.js'
 
-const SAMPLE_PREVIEW_AGENTS = [
-  { id: 'sim-arch', title: 'Architect', status: 'running', model: 'opus', progress: 'Designing state graph' },
-  { id: 'sim-code', title: 'Code Writer', status: 'running', model: 'sonnet', progress: 'Patching renderer' },
-  { id: 'sim-test', title: 'Test Runner', status: 'running', model: 'codex', progress: 'Verifying Chromium DOM' },
-  { id: 'sim-sec', title: 'Sec Auditor', status: 'waiting', model: 'gemini', progress: 'Scanning diffs' },
-  { id: 'sim-ui', title: 'FX Painter', status: 'running', model: 'neon', progress: 'Tuning warp shaders' },
+const FRAME_MS = 1000 / 30
+const RAIN_MS = 55
+const RAIN_COLUMN = 18
+const EVENT_FRESH_MS = 8000
+const MAX_NODES = 10
+const GLYPHS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789'
+const PACKET_COLORS = { message: '#38bdf8', delegate: '#c084fc', result: '#4ade80', step: '#f0abfc' }
+/** One character standing, hat included: x, y, width, height in engine units. */
+const PORTRAIT = [18, 14, 36, 34]
+
+const SAMPLE_AGENTS = [
+  { id: 'sample-1', title: 'Architect', status: 'running', driver: 'claudeAgent', provider: 'claudeAgent', model: 'claude-opus-5', action: 'plan' },
+  { id: 'sample-2', title: 'Code writer', status: 'running', driver: 'codex', provider: 'codex', model: 'gpt-5-codex', action: 'edit' },
+  { id: 'sample-3', title: 'Test runner', status: 'running', driver: 'antigravity', provider: 'antigravity', model: 'gemini-3-pro', action: 'test' },
+  { id: 'sample-4', title: 'Reviewer', status: 'waiting', driver: 'claudeAgent', provider: 'claudeAgent', model: 'claude-sonnet-5', action: 'read' },
 ]
 
-const MATRIX_GLYPHS = '01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンABCDEF0123456789'
+const random = (from, to) => from + Math.random() * (to - from)
+const clamp01 = n => Math.max(0, Math.min(1, n))
 
-function shortAgentLabel(text, max = 18) {
-  const clean = String(text || 'Agent').replace(/\s+/g, ' ').trim()
-  return clean.length > max ? clean.slice(0, max - 1) + '…' : clean
+/** 1 over open space, `calm` over the column of text, with a soft edge between. */
+export function textDim(x, lane, calm) {
+  if (!lane) return 1
+  const outside = Math.max(lane.left - x, x - lane.right)
+  return calm + (1 - calm) * clamp01(outside / 70)
+}
+
+/* Stars */
+
+const newStar = z => ({ x: random(-1, 1), y: random(-1, 1), z, hue: Math.random() < 0.75 ? random(262, 295) : random(305, 325), size: random(0.8, 2.2) })
+
+function darkGlow(ctx, w, h, cx, cy, opacity) {
+  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.75)
+  glow.addColorStop(0, `rgba(168, 85, 247, ${0.2 * opacity})`)
+  glow.addColorStop(0.5, `rgba(109, 40, 217, ${0.2 * opacity})`)
+  glow.addColorStop(1, `rgba(109, 40, 217, ${0.05 * opacity})`)
+  return glow
+}
+
+/** Violet at the sides and nearly clear behind the text: small grey text has no contrast to spare on a light theme. */
+function lightGlow(ctx, w, lane, opacity) {
+  const glow = ctx.createLinearGradient(0, 0, w, 0)
+  const at = (x, strength) => glow.addColorStop(clamp01(x / w), `rgba(139, 92, 246, ${strength * opacity})`)
+  if (!lane) {
+    at(0, 0.3)
+    at(w / 2, 0.14)
+    at(w, 0.3)
+    return glow
+  }
+  const side = x => 0.045 + 0.3 * clamp01(x / 260)
+  at(0, side(lane.left))
+  at(lane.left - 10, 0.045)
+  at(lane.right + 10, 0.045)
+  at(w, side(w - lane.right))
+  return glow
+}
+
+class Starfield {
+  constructor() {
+    this.stars = []
+    this.lastMs = 0
+  }
+
+  /** lane = where the text is ({ left, right }), or null when nothing is written on top. */
+  draw(ctx, w, h, { dark, opacity, speed, nowMs, lane = null, horizon = 0.46 }) {
+    const count = Math.round(Math.max(45, Math.min(280, (w * h) / 5000)))
+    while (this.stars.length < count) this.stars.push(newStar(random(0.05, 1)))
+    this.stars.length = count
+    const dz = Math.min(100, Math.max(0, nowMs - this.lastMs)) * 0.0004 * speed
+    this.lastMs = nowMs
+
+    const cx = lane ? (lane.left + lane.right) / 2 : w / 2
+    const cy = h * horizon
+    ctx.clearRect(0, 0, w, h)
+    ctx.fillStyle = dark ? darkGlow(ctx, w, h, cx, cy, opacity) : lightGlow(ctx, w, lane, opacity)
+    ctx.fillRect(0, 0, w, h)
+
+    ctx.lineCap = 'round'
+    const calm = dark ? 0.26 : 0.18
+    const trail = 0.03 + 0.025 * speed
+    for (const star of this.stars) {
+      star.z -= dz
+      const x = cx + (star.x / star.z) * w * 0.3
+      const y = cy + (star.y / star.z) * h * 0.3
+      if (star.z <= 0.03 || x < -60 || x > w + 60 || y < -60 || y > h + 60) {
+        Object.assign(star, newStar(random(0.7, 1)))
+        continue
+      }
+      const near = 1 - star.z
+      const tail = star.z + trail
+      const tailX = cx + (star.x / tail) * w * 0.3
+      const alpha = Math.min(1, near * 1.6) * opacity * Math.min(textDim(x, lane, calm), textDim(tailX, lane, calm))
+      ctx.strokeStyle = dark ? `hsla(${star.hue}, 95%, 78%, ${alpha})` : `hsla(${star.hue - 8}, 78%, 56%, ${alpha})`
+      ctx.lineWidth = Math.max(0.8, near * star.size * 1.5)
+      ctx.beginPath()
+      ctx.moveTo(tailX, cy + (star.y / tail) * h * 0.3)
+      ctx.lineTo(x, y)
+      ctx.stroke()
+    }
+  }
+}
+
+/* Matrix rain */
+
+class Rain {
+  constructor() {
+    this.drops = []
+    this.size = ''
+    this.lastMs = -RAIN_MS
+  }
+
+  draw(ctx, w, h, { dark, opacity, nowMs, lane = null }) {
+    const size = `${w}x${h}`
+    if (size !== this.size) {
+      this.size = size
+      this.drops = Array.from({ length: Math.ceil(w / RAIN_COLUMN) }, () => ({ y: random(0, h), speed: random(6, 14) }))
+      for (let i = 0; i < 24; i++) this.step(ctx, w, h, dark, opacity, lane)
+    } else if (nowMs - this.lastMs >= RAIN_MS) {
+      this.step(ctx, w, h, dark, opacity, lane)
+    } else return
+    this.lastMs = nowMs
+  }
+
+  step(ctx, w, h, dark, opacity, lane) {
+    // Fades to clear, not to black, so the theme's own background stays
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.1)'
+    ctx.fillRect(0, 0, w, h)
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace'
+    this.drops.forEach((drop, i) => {
+      const x = i * RAIN_COLUMN + 3
+      const strength = opacity * textDim(x, lane, dark ? 0.5 : 0.4)
+      const glyph = () => GLYPHS[Math.floor(Math.random() * GLYPHS.length)]
+      ctx.fillStyle = dark ? `rgba(180, 255, 200, ${Math.min(0.95, strength * 1.8)})` : `rgba(0, 95, 45, ${Math.min(0.95, strength * 1.8)})`
+      ctx.fillText(glyph(), x, drop.y)
+      ctx.fillStyle = dark ? `rgba(0, 255, 102, ${Math.min(0.85, strength * 1.2)})` : `rgba(0, 135, 62, ${Math.min(0.85, strength * 1.3)})`
+      ctx.fillText(glyph(), x, drop.y - 14)
+      drop.y += drop.speed
+      if (drop.y > h + 30) Object.assign(drop, { y: random(-120, -10), speed: random(6, 14) })
+    })
+  }
+}
+
+/* Agents */
+
+export function agentAvatarId(agent, config, leadId) {
+  const { avatarMode, avatar } = config.subagents
+  if (avatarMode === 'lead') return leadId
+  if (avatarMode === 'fixed') return avatar
+  return resolveAvatarId(agent, { ...config.avatars, lead: 'auto' })
+}
+
+/** Everyone to draw, the lead first. */
+export function agentNodes(state, config, previewMode) {
+  const leadId = resolveAvatarId({ driver: state.driver, provider: state.provider, model: state.model }, config.avatars)
+  const nodes = [
+    {
+      id: 'lead',
+      title: listAvatars().find(a => a.id === leadId)?.name || 'Lead',
+      status: state.working || previewMode ? 'running' : 'idle',
+      doing: ACTIONS[state.action]?.label,
+      detail: state.actionDetail,
+      avatar: leadId,
+      outfit: config.him,
+    },
+  ]
+  const seen = new Set()
+  const add = agent => {
+    if (seen.has(agent.id)) return
+    seen.add(agent.id)
+    const { outfitMode } = config.subagents
+    const place = nodes.length - 1
+    nodes.push({
+      id: agent.id,
+      title: agent.title || 'Agent',
+      status: agent.status || 'running',
+      doing: agent.status === 'waiting' ? 'Waiting' : ACTIONS[agent.action]?.label,
+      detail: agent.actionDetail || agent.progress,
+      avatar: agentAvatarId(agent, config, leadId),
+      outfit: outfitMode === 'lead' ? config.him : outfitMode === 'squad' ? config.minis[place % config.minis.length] : {},
+    })
+  }
+  // A step's agent is also in activeSubagents, where more is known about it
+  const agents = new Map((state.activeSubagents || []).map(a => [a.childThreadId || a.id, a]))
+  for (const { step } of runningSteps(state)) add({ status: step.status, title: step.name, progress: step.said || step.detail, ...agents.get(step.threadId), id: step.threadId || step.name })
+  for (const agent of state.activeSubagents || []) if (!seen.has(agent.childThreadId)) add(agent)
+  if (nodes.length === 1 && previewMode) SAMPLE_AGENTS.forEach(add)
+  return nodes.slice(0, MAX_NODES)
+}
+
+const runningSteps = state =>
+  (state.workflows || []).flatMap(run => (run.steps || []).filter(s => s.status === 'running' || s.status === 'waiting').map(step => ({ run, step })))
+
+/** Packets in flight between the lead and an agent. One flies for each real event, and when a workflow step starts. */
+export class Packets {
+  constructor() {
+    this.flying = []
+    this.seen = new Set()
+    this.lastSampleMs = 0
+  }
+
+  launch(from, to, color, nowMs) {
+    this.flying.push({ from, to, color, startMs: nowMs, durMs: 1200 })
+  }
+
+  update(nodes, state, nowMs, previewMode, clock = Date.now()) {
+    this.flying = this.flying.filter(p => nowMs - p.startMs < p.durMs)
+    const isNew = (id, ts) => {
+      if (this.seen.has(id)) return false
+      this.seen.add(id)
+      if (this.seen.size > 300) this.seen.delete(this.seen.values().next().value)
+      return clock - new Date(ts).getTime() < EVENT_FRESH_MS
+    }
+    const ids = new Set(nodes.map(n => n.id))
+    const nodeOf = agentId => (ids.has(agentId) ? agentId : (state.activeSubagents || []).find(a => a.id === agentId)?.childThreadId)
+    for (const event of state.events || []) {
+      if (!isNew(event.id, event.ts)) continue
+      const agent = nodeOf(event.agentId)
+      if (!ids.has(agent)) continue
+      const [from, to] = event.kind === 'result' ? [agent, 'lead'] : ['lead', agent]
+      this.launch(from, to, PACKET_COLORS[event.kind], nowMs)
+    }
+    for (const { run, step } of runningSteps(state)) {
+      const to = step.threadId || step.name
+      if (isNew(`${run.runId}:${step.name}`, step.startedAt) && ids.has(to)) this.launch('lead', to, PACKET_COLORS.step, nowMs)
+    }
+    if (previewMode && nodes.length > 1 && nowMs - this.lastSampleMs > 1100) {
+      this.lastSampleMs = nowMs
+      const agent = nodes[1 + (Math.floor(nowMs / 1100) % (nodes.length - 1))].id
+      const isResult = Math.floor(nowMs / 3300) % 2 === 1
+      this.launch(isResult ? agent : 'lead', isResult ? 'lead' : agent, PACKET_COLORS[isResult ? 'result' : 'delegate'], nowMs)
+    }
+  }
+
+  /** spots: node id -> { x, y }. lift(a, b) = how high the arc between them rises. */
+  draw(ctx, spots, lift, nowMs, size = 3) {
+    for (const { from, to, color, startMs, durMs } of this.flying) {
+      const a = spots.get(from)
+      const b = spots.get(to)
+      if (!a || !b) continue
+      const t = clamp01((nowMs - startMs) / durMs)
+      const midX = (a.x + b.x) / 2
+      const midY = Math.min(a.y, b.y) - lift(a, b) * 2
+      ctx.globalAlpha = Math.sin(t * Math.PI)
+      ctx.strokeStyle = color
+      ctx.lineWidth = size * 0.6
+      ctx.beginPath()
+      ctx.moveTo(a.x, a.y)
+      ctx.quadraticCurveTo(midX, midY, b.x, b.y)
+      ctx.stroke()
+      const u = 1 - t
+      const x = Math.round(u * u * a.x + 2 * u * t * midX + t * t * b.x)
+      const y = Math.round(u * u * a.y + 2 * u * t * midY + t * t * b.y)
+      ctx.globalAlpha = 1
+      ctx.fillStyle = color
+      ctx.fillRect(x - size, y - size, size * 2, size * 2)
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(x - size / 2, y - size / 2, size, size)
+    }
+    ctx.globalAlpha = 1
+  }
+}
+
+/** An agent is off the list by the time its result arrives, so it stays a moment to send it. */
+export class Farewells {
+  constructor() {
+    this.last = []
+    this.leaving = new Map() // node id -> { node, untilMs }
+  }
+
+  add(nodes, state, nowMs) {
+    const here = new Set(nodes.map(n => n.id))
+    const results = new Set((state.events || []).filter(e => e.kind === 'result').map(e => e.agentId))
+    for (const node of this.last) {
+      if (!here.has(node.id) && results.has(node.id)) {
+        this.leaving.set(node.id, { node: { ...node, status: 'done', doing: ACTIONS.done.label }, untilMs: nowMs + 2500 })
+      }
+    }
+    for (const [id, { untilMs }] of this.leaving) if (here.has(id) || nowMs > untilMs) this.leaving.delete(id)
+    this.last = nodes
+    return [...nodes, ...[...this.leaving.values()].map(l => l.node)]
+  }
+}
+
+/** One character standing with its feet at y, `height` tall. */
+function drawAgent(ctx, node, x, y, height, blink = false) {
+  const engine = globalThis.__T3BC_ENGINE__
+  const [left, , width, tall] = PORTRAIT
+  const args = ['idle', 0, 0, undefined, { helpers: [], room: 0, most: engine.MOST_HELPERS }, 0, undefined, blink, { outfit: node.outfit }]
+  const scale = height / tall
+  const at = n => Math.round(n * scale)
+  const x0 = Math.round(x - (left + width / 2) * scale)
+  const y0 = Math.round(y - engine.HEIGHT * scale)
+  for (const [px, py, pw, ph, color] of castFrame(engine, args, { lead: node.avatar, minis: [] })) {
+    ctx.fillStyle = color
+    ctx.fillRect(x0 + at(px), y0 + at(py), Math.max(1, at(px + pw) - at(px)), Math.max(1, at(py + ph) - at(py)))
+  }
+}
+
+function clip(ctx, text, width) {
+  if (ctx.measureText(text).width <= width) return text
+  let end = text.length
+  while (end > 1 && ctx.measureText(`${text.slice(0, end)}…`).width > width) end--
+  return `${text.slice(0, end).trimEnd()}…`
+}
+
+/** The lead on the left, the agents in two staggered rows beside it. */
+function drawStage(ctx, w, h, { nodes, packets, showInteractions, font, nowMs, top = 0, labels = true }) {
+  const scale = labels ? 1 : 0.8
+  const step = (w * 0.76) / Math.max(1, nodes.length - 1)
+  const spots = new Map(
+    nodes.map((node, i) => {
+      if (i === 0) return [node.id, { x: w * 0.1, y: top + (h - top) * (labels ? 0.36 : 0.56) }]
+      const row = !labels ? 0.5 : nodes.length > 4 ? (i % 2 === 1 ? 0.16 : 0.62) : i % 2 === 1 ? 0.28 : 0.46
+      return [node.id, { x: w * 0.2 + step * (i - 0.5), y: top + (h - top) * row }]
+    }),
+  )
+  if (showInteractions) {
+    const lead = spots.get('lead')
+    ctx.strokeStyle = 'rgba(216, 180, 254, 0.2)'
+    ctx.lineWidth = 1
+    for (const node of nodes.slice(1)) {
+      const spot = spots.get(node.id)
+      ctx.beginPath()
+      ctx.moveTo(lead.x, lead.y)
+      ctx.quadraticCurveTo((lead.x + spot.x) / 2, Math.min(lead.y, spot.y) - 28, spot.x, spot.y)
+      ctx.stroke()
+    }
+  }
+  ctx.textAlign = 'center'
+  nodes.forEach((node, i) => {
+    const { x, y } = spots.get(node.id)
+    const height = (i === 0 ? 34 : 26) * scale
+    drawAgent(ctx, node, x, y + height / 2, height, Math.floor(nowMs / 100 + i * 19) % 62 === 0)
+    if (!labels) return
+    const room = i === 0 ? w * 0.18 : step * (nodes.length > 4 ? 1.7 : 0.95)
+    const line = (text, weight, color, bottom) => {
+      ctx.font = `${weight} 11px ${font}`
+      const shown = clip(ctx, text, room)
+      const width = ctx.measureText(shown).width + 8
+      ctx.fillStyle = 'rgba(28, 10, 56, 0.82)'
+      ctx.fillRect(x - width / 2, bottom - 10, width, 13)
+      ctx.fillStyle = color
+      ctx.fillText(shown, x, bottom)
+    }
+    line(node.title, 600, '#f5f3ff', y + height / 2 + 13)
+    if (node.doing) line(node.doing, 400, '#d8b4fe', y + height / 2 + 26)
+  })
+  if (showInteractions) packets.draw(ctx, spots, () => 14, nowMs)
+}
+
+/** Packets hop along the rim: the lead at the right, where Clawd stands, the agents to its left. */
+function drawRibbonPackets(ctx, w, h, nodes, packets, nowMs) {
+  const gap = Math.min(64, (w - 60) / nodes.length)
+  const spots = new Map(nodes.map((node, i) => [node.id, { x: w - 36 - i * gap, y: h - 5 }]))
+  packets.draw(ctx, spots, () => h * 0.38, nowMs, 2)
+}
+
+function chipFor(node) {
+  const chip = document.createElement('div')
+  chip.className = `t3bc-hyper-chip is-${node.status}${node.id === 'lead' ? ' is-lead' : ''}`
+  chip.title = [node.title, node.doing, node.detail].filter(Boolean).join(' · ')
+  const face = document.createElement('canvas')
+  face.className = 't3bc-hyper-face'
+  const title = document.createElement('span')
+  title.className = 't3bc-hyper-name'
+  title.textContent = node.title
+  const doing = document.createElement('span')
+  doing.className = 't3bc-hyper-doing'
+  doing.textContent = node.doing || ''
+  chip.append(face, title, doing)
+  return chip
 }
 
 export class HyperspaceAndRainController {
   constructor() {
-    this.pane = null
-    this.composerAnchor = null
-
-    // Full-chat purple hyperspace backdrop canvas
-    this.bgCanvas = null
-    this.bgCtx = null
-    this.stars = []
-
-    // Matrix digital rain backdrop canvas
-    this.rainCanvas = null
-    this.rainCtx = null
-    this.rainDrops = []
-    this.lastRainTick = 0
-
-    // Foreground agent rail / stage / ribbon
-    this.panelEl = null
-    this.panelStyle = null
-    this.panelCollapsed = false
-    this.stageCanvas = null
-    this.stageCtx = null
-    this.railArcCanvas = null
-    this.railArcCtx = null
-    this.railNodesEl = null
-    this.railHeaderEl = null
-    this.stageStars = []
-
-    // Live interaction packets flying between nodes
-    this.pulses = []
-    this.seenInteractionIds = new Set()
-    this.lastSynthPulseAt = 0
-    this.lastRenderKey = ''
+    this.backdrop = new Backdrop()
+    this.scene = null // what the backdrop shows: Starfield or Rain
+    this.panel = null // { el, style, canvas, stars, badge, chips, key }
+    this.collapsed = false
+    this.packets = new Packets()
+    this.farewells = new Farewells()
+    this.threadId = null
+    this.lastFrameMs = 0
   }
 
-  initStars(count = 130) {
-    const out = []
-    for (let i = 0; i < count; i++) {
-      out.push({
-        x: (Math.random() - 0.5) * 2,
-        y: (Math.random() - 0.5) * 2,
-        z: Math.random(),
-        hue: Math.random() < 0.72 ? 275 + Math.random() * 30 : Math.random() < 0.5 ? 310 + Math.random() * 20 : 195 + Math.random() * 20,
-        size: 0.8 + Math.random() * 1.6,
+  mountPanel(anchor, style) {
+    if (this.panel?.style === style && this.panel.el.parentNode === anchor) return
+    this.removePanel()
+    const el = document.createElement('div')
+    el.className = `t3bc-hyper-panel t3bc-hyper-${style}`
+    el.dataset.t3bcHyperspace = style
+    const canvas = document.createElement('canvas')
+    canvas.className = 't3bc-hyper-canvas'
+    canvas.setAttribute('aria-hidden', 'true')
+    el.append(canvas)
+    this.panel = { el, style, canvas, stars: new Starfield(), key: '' }
+
+    if (style !== 'ribbon') {
+      const head = document.createElement('div')
+      head.className = 't3bc-hyper-head'
+      const badge = document.createElement('span')
+      badge.className = 't3bc-hyper-badge'
+      const toggle = document.createElement('button')
+      toggle.type = 'button'
+      toggle.className = 't3bc-hyper-collapse'
+      const showCollapsed = () => {
+        el.dataset.collapsed = this.collapsed ? '1' : '0'
+        toggle.textContent = this.collapsed ? 'Show' : 'Hide'
+        toggle.setAttribute('aria-expanded', String(!this.collapsed))
+        toggle.setAttribute('aria-label', this.collapsed ? 'Show agents' : 'Hide agents')
+      }
+      toggle.addEventListener('click', () => {
+        this.collapsed = !this.collapsed
+        showCollapsed()
       })
+      showCollapsed()
+      head.append(badge, toggle)
+      el.append(head)
+      this.panel.badge = badge
     }
-    return out
-  }
-
-  ensureBgCanvas(pane) {
-    if (!pane) return null
-    if (!this.bgCanvas) {
-      const c = document.createElement('canvas')
-      c.className = 't3bc-hyperspace-bg'
-      c.setAttribute('aria-hidden', 'true')
-      this.bgCanvas = c
-      this.bgCtx = c.getContext('2d')
-      this.stars = this.initStars(140)
+    if (style === 'backdrop-rail') {
+      this.panel.chips = document.createElement('div')
+      this.panel.chips.className = 't3bc-hyper-chips'
+      el.append(this.panel.chips)
     }
-    if (this.bgCanvas.parentNode !== pane) {
-      if (getComputedStyle(pane).position === 'static') {
-        pane.style.position = 'relative'
-      }
-      pane.prepend(this.bgCanvas)
-    }
-    return this.bgCanvas
-  }
-
-  removeBgCanvas() {
-    if (this.bgCanvas && this.bgCanvas.parentNode) {
-      this.bgCanvas.parentNode.removeChild(this.bgCanvas)
-    }
-  }
-
-  ensureRainCanvas(pane) {
-    if (!pane) return null
-    if (!this.rainCanvas) {
-      const c = document.createElement('canvas')
-      c.className = 't3bc-matrix-rain-bg'
-      c.setAttribute('aria-hidden', 'true')
-      this.rainCanvas = c
-      this.rainCtx = c.getContext('2d')
-    }
-    if (this.rainCanvas.parentNode !== pane) {
-      if (getComputedStyle(pane).position === 'static') {
-        pane.style.position = 'relative'
-      }
-      pane.prepend(this.rainCanvas)
-    }
-    return this.rainCanvas
-  }
-
-  removeRainCanvas() {
-    if (this.rainCanvas && this.rainCanvas.parentNode) {
-      this.rainCanvas.parentNode.removeChild(this.rainCanvas)
-    }
+    anchor.prepend(el)
   }
 
   removePanel() {
-    if (this.panelEl && this.panelEl.parentNode) {
-      this.panelEl.parentNode.removeChild(this.panelEl)
-    }
-    this.panelEl = null
-    this.panelStyle = null
-    this.stageCanvas = null
-    this.stageCtx = null
-    this.railArcCanvas = null
-    this.railArcCtx = null
-    this.railNodesEl = null
-    this.railHeaderEl = null
-    this.lastRenderKey = ''
+    this.panel?.el.remove()
+    this.panel = null
   }
 
-  ensurePanel(composerAnchor, style) {
-    if (!composerAnchor || style === 'off') {
-      this.removePanel()
-      return null
+  drawPanel(nodes, { config, state, speed, opacity, showInteractions, nowMs }) {
+    const { el, style, canvas, stars, badge, chips } = this.panel
+    if (badge) {
+      const count = Math.max(nodes.length - 1, state.activeSubagentCount || 0)
+      const text = count ? `${hyperspaceTitle(state)} · ${count} agent${count === 1 ? '' : 's'}` : hyperspaceTitle(state)
+      if (badge.textContent !== text) badge.textContent = text
     }
-    if (this.panelEl && this.panelStyle === style && this.panelEl.parentNode === composerAnchor) {
-      return this.panelEl
-    }
-    this.removePanel()
-
-    const el = document.createElement('div')
-    el.className = `t3bc-hyper-panel t3bc-hyper-${style}`
-    el.setAttribute('data-t3bc-hyperspace', style)
-
+    if (chips) this.renderChips(nodes, nowMs)
+    if (this.collapsed && style !== 'ribbon') return
+    const { ctx, w, h } = fitCanvas(canvas, 2)
+    if (!w) return
     if (style === 'backdrop-rail') {
-      const arcCanvas = document.createElement('canvas')
-      arcCanvas.className = 't3bc-hyper-arc-canvas'
-      const bar = document.createElement('div')
-      bar.className = 't3bc-hyper-rail-inner'
-
-      const head = document.createElement('div')
-      head.className = 't3bc-hyper-rail-head'
-      const badge = document.createElement('span')
-      badge.className = 't3bc-hyper-badge'
-      const toggleBtn = document.createElement('button')
-      toggleBtn.type = 'button'
-      toggleBtn.className = 't3bc-hyper-collapse'
-      toggleBtn.title = 'Collapse / expand hyperspace rail'
-      toggleBtn.textContent = this.panelCollapsed ? '+' : '−'
-      toggleBtn.addEventListener('click', e => {
-        e.stopPropagation()
-        this.panelCollapsed = !this.panelCollapsed
-        toggleBtn.textContent = this.panelCollapsed ? '+' : '−'
-        el.dataset.collapsed = this.panelCollapsed ? '1' : '0'
-      })
-      head.append(badge, toggleBtn)
-
-      const nodes = document.createElement('div')
-      nodes.className = 't3bc-hyper-rail-nodes'
-
-      bar.append(head, nodes)
-      el.append(arcCanvas, bar)
-      el.dataset.collapsed = this.panelCollapsed ? '1' : '0'
-
-      this.railArcCanvas = arcCanvas
-      this.railArcCtx = arcCanvas.getContext('2d')
-      this.railNodesEl = nodes
-      this.railHeaderEl = badge
-    } else if (style === 'stage') {
-      const canvas = document.createElement('canvas')
-      canvas.className = 't3bc-hyper-stage-canvas'
-
-      const top = document.createElement('div')
-      top.className = 't3bc-hyper-stage-top'
-      const title = document.createElement('span')
-      title.className = 't3bc-hyper-badge'
-      const toggleBtn = document.createElement('button')
-      toggleBtn.type = 'button'
-      toggleBtn.className = 't3bc-hyper-collapse'
-      toggleBtn.textContent = this.panelCollapsed ? 'Expand' : 'Hide'
-      toggleBtn.addEventListener('click', e => {
-        e.stopPropagation()
-        this.panelCollapsed = !this.panelCollapsed
-        toggleBtn.textContent = this.panelCollapsed ? 'Expand' : 'Hide'
-        el.dataset.collapsed = this.panelCollapsed ? '1' : '0'
-      })
-      top.append(title, toggleBtn)
-
-      el.append(canvas, top)
-      el.dataset.collapsed = this.panelCollapsed ? '1' : '0'
-      this.stageCanvas = canvas
-      this.stageCtx = canvas.getContext('2d')
-      this.railHeaderEl = title
-      this.stageStars = this.initStars(95)
-    } else if (style === 'ribbon') {
-      const canvas = document.createElement('canvas')
-      canvas.className = 't3bc-hyper-ribbon-canvas'
-      el.append(canvas)
-      this.stageCanvas = canvas
-      this.stageCtx = canvas.getContext('2d')
-      this.stageStars = this.initStars(55)
-    }
-
-    composerAnchor.prepend(el)
-    this.panelEl = el
-    this.panelStyle = style
-    return el
-  }
-
-  buildAgentNodes(state, previewMode) {
-    const nodes = []
-    nodes.push({
-      id: 'coordinator',
-      title: 'Clawd Lead',
-      status: state.working || previewMode ? 'running' : 'idle',
-      isLead: true,
-    })
-
-    // Add workflow steps if any exist
-    if (Array.isArray(state.workflows) && state.workflows.length > 0) {
-      for (const wf of state.workflows) {
-        for (const step of wf.steps || []) {
-          if (step.status === 'running' || step.status === 'waiting' || step.status === 'pending') {
-            nodes.push({
-              id: step.threadId || step.name,
-              title: shortAgentLabel(step.name, 16),
-              status: step.status,
-              detail: step.said || step.detail || wf.title,
-            })
-          }
-        }
-      }
-    }
-
-    // Add active subagents
-    const seen = new Set(nodes.map(n => n.id))
-    for (const sub of state.activeSubagents || []) {
-      if (seen.has(sub.id)) continue
-      seen.add(sub.id)
-      nodes.push({
-        id: sub.id,
-        title: shortAgentLabel(sub.title, 16),
-        status: sub.status || 'running',
-        model: sub.model,
-        detail: sub.progress,
-      })
-    }
-
-    if (nodes.length === 1 && previewMode) {
-      for (const sim of SAMPLE_PREVIEW_AGENTS) {
-        nodes.push({ ...sim })
-      }
-    }
-
-    return nodes.slice(0, 10)
-  }
-
-  ingestInteractions(nodes, state, nowMs, allowSynth) {
-    const idToIdx = new Map()
-    nodes.forEach((n, idx) => idToIdx.set(n.id, idx))
-
-    for (const edge of state.interactions || []) {
-      if (this.seenInteractionIds.has(edge.id)) continue
-      this.seenInteractionIds.add(edge.id)
-      if (this.seenInteractionIds.size > 200) {
-        const first = this.seenInteractionIds.values().next().value
-        this.seenInteractionIds.delete(first)
-      }
-      const fromIdx = idToIdx.has(edge.from) ? idToIdx.get(edge.from) : 0
-      const toIdx = idToIdx.has(edge.to) ? idToIdx.get(edge.to) : nodes.length > 1 ? 1 + (this.pulses.length % (nodes.length - 1)) : 0
-      if (fromIdx !== toIdx) {
-        this.pulses.push({
-          fromIdx,
-          toIdx,
-          startMs: nowMs,
-          durMs: 1100 + Math.random() * 500,
-          color: edge.kind === 'mail' || edge.kind === 'message' ? '#38bdf8' : edge.kind === 'waiting' ? '#f472b6' : '#c084fc',
-          label: edge.label || '',
-        })
-      }
-    }
-
-    // Keep lively ambient message packets pulsing between megacooking agents while active
-    const interval = Math.max(420, 1300 - (state.activityIntensity || 0.4) * 700)
-    if (allowSynth && nodes.length > 1 && nowMs - this.lastSynthPulseAt > interval) {
-      this.lastSynthPulseAt = nowMs
-      const reverse = Math.random() < 0.38
-      const workerIdx = 1 + Math.floor(Math.random() * (nodes.length - 1))
-      const peerHop = nodes.length > 2 && Math.random() < 0.25
-      let fromIdx = reverse ? workerIdx : 0
-      let toIdx = reverse ? 0 : workerIdx
-      if (peerHop) {
-        fromIdx = workerIdx
-        toIdx = 1 + ((workerIdx) % (nodes.length - 1))
-      }
-      this.pulses.push({
-        fromIdx,
-        toIdx,
-        startMs: nowMs,
-        durMs: 950 + Math.random() * 450,
-        color: peerHop ? '#38bdf8' : reverse ? '#f0abfc' : '#a855f7',
-      })
-    }
-
-    this.pulses = this.pulses.filter(p => nowMs - p.startMs < p.durMs)
-  }
-
-  renderStarfield(ctx, w, h, stars, speed, opacity, nowMs, isRibbon = false) {
-    ctx.clearRect(0, 0, w, h)
-    const cx = w * 0.5
-    const cy = isRibbon ? h * 0.85 : h * 0.46
-
-    // Deep purple hyperspace nebula glow
-    const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, Math.max(w, h) * 0.72)
-    grad.addColorStop(0, `rgba(168, 85, 247, ${(0.22 * opacity).toFixed(3)})`)
-    grad.addColorStop(0.42, `rgba(109, 40, 217, ${(0.14 * opacity).toFixed(3)})`)
-    grad.addColorStop(0.75, `rgba(59, 7, 100, ${(0.08 * opacity).toFixed(3)})`)
-    grad.addColorStop(1, 'rgba(10, 4, 24, 0)')
-    ctx.fillStyle = grad
-    ctx.fillRect(0, 0, w, h)
-
-    // Soft rotating violet aurora wisps
-    const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.0014)
-    const wisp = ctx.createRadialGradient(
-      cx + Math.cos(nowMs * 0.0005) * w * 0.16,
-      cy + Math.sin(nowMs * 0.0007) * h * 0.12,
-      0,
-      cx,
-      cy,
-      Math.max(w, h) * 0.45,
-    )
-    wisp.addColorStop(0, `rgba(232, 121, 249, ${(0.09 * opacity * (0.7 + pulse * 0.4)).toFixed(3)})`)
-    wisp.addColorStop(1, 'rgba(124, 58, 237, 0)')
-    ctx.fillStyle = wisp
-    ctx.fillRect(0, 0, w, h)
-
-    // 3D warp star streaks
-    const dz = 0.0095 * speed
-    ctx.lineCap = 'round'
-    for (const s of stars) {
-      const prevZ = s.z
-      s.z -= dz
-      if (s.z <= 0.02) {
-        s.x = (Math.random() - 0.5) * 2
-        s.y = (Math.random() - 0.5) * 2
-        s.z = 1
-        continue
-      }
-      const sx = cx + (s.x / s.z) * (w * 0.44)
-      const sy = cy + (s.y / s.z) * (h * 0.44)
-      const px = cx + (s.x / Math.min(1, prevZ + dz * 1.8)) * (w * 0.44)
-      const py = cy + (s.y / Math.min(1, prevZ + dz * 1.8)) * (h * 0.44)
-
-      if (sx < -40 || sx > w + 40 || sy < -40 || sy > h + 40) {
-        s.z = 1
-        continue
-      }
-      const alpha = Math.min(1, (1 - s.z) * 1.25) * opacity * 0.85
-      ctx.strokeStyle = `hsla(${s.hue}, 92%, 76%, ${alpha.toFixed(3)})`
-      ctx.lineWidth = Math.max(0.7, (1 - s.z) * s.size * 1.65)
-      ctx.beginPath()
-      ctx.moveTo(px, py)
-      ctx.lineTo(sx, sy)
-      ctx.stroke()
-    }
-  }
-
-  renderRailNodesAndArcs(nodes, cfg, state, nowMs) {
-    if (!this.railNodesEl || !this.railArcCanvas || !this.railArcCtx) return
-    const key = nodes.map(n => `${n.id}:${n.title}:${n.status}`).join('|')
-    const totalCount = Math.max(nodes.length - 1, state.activeSubagentCount || 0)
-    if (this.railHeaderEl) {
-      this.railHeaderEl.textContent =
-        totalCount === 0
-          ? hyperspaceTitle(state)
-          : `${hyperspaceTitle(state)} · ${totalCount} AGENT${totalCount === 1 ? '' : 'S'}`
-    }
-
-    if (key !== this.lastRenderKey) {
-      this.lastRenderKey = key
-      this.railNodesEl.textContent = ''
-      for (const node of nodes) {
-        const chip = document.createElement('div')
-        chip.className = `t3bc-hyper-node${node.isLead ? ' is-lead' : ''} is-${node.status}`
-        chip.dataset.nodeId = node.id
-        const dot = document.createElement('span')
-        dot.className = 't3bc-hyper-node-dot'
-        const lbl = document.createElement('span')
-        lbl.className = 't3bc-hyper-node-label'
-        lbl.textContent = node.title
-        chip.append(dot, lbl)
-        if (node.detail) chip.title = `${node.title}: ${node.detail}`
-        this.railNodesEl.appendChild(chip)
-      }
-    }
-
-    const rect = this.panelEl.getBoundingClientRect()
-    const w = Math.max(1, Math.round(rect.width))
-    const h = Math.max(1, Math.round(rect.height))
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
-    if (this.railArcCanvas.width !== Math.round(w * dpr) || this.railArcCanvas.height !== Math.round(h * dpr)) {
-      this.railArcCanvas.width = Math.round(w * dpr)
-      this.railArcCanvas.height = Math.round(h * dpr)
-    }
-    const ctx = this.railArcCtx
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, w, h)
-
-    if (this.panelCollapsed || cfg.showInteractions === false) return
-
-    const chipEls = Array.from(this.railNodesEl.children)
-    const centers = chipEls.map(el => {
-      const r = el.getBoundingClientRect()
-      return { x: r.left - rect.left + r.width * 0.5, y: r.top - rect.top + r.height * 0.5 }
-    })
-
-    for (const pulse of this.pulses) {
-      const a = centers[pulse.fromIdx]
-      const b = centers[pulse.toIdx]
-      if (!a || !b) continue
-      const p = Math.min(1, (nowMs - pulse.startMs) / pulse.durMs)
-      const mx = (a.x + b.x) * 0.5
-      const arch = Math.min(24, Math.max(12, Math.abs(b.x - a.x) * 0.16))
-      const cy = Math.min(a.y, b.y) - arch
-
-      // Glowing Bézier connection arc
-      ctx.strokeStyle = pulse.color
-      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.85
-      ctx.lineWidth = 2
-      ctx.shadowColor = pulse.color
-      ctx.shadowBlur = 6
-      ctx.beginPath()
-      ctx.moveTo(a.x, a.y)
-      ctx.quadraticCurveTo(mx, cy, b.x, b.y)
-      ctx.stroke()
-
-      // Traveling energy packet orb
-      const u = 1 - p
-      const px = u * u * a.x + 2 * u * p * mx + p * p * b.x
-      const py = u * u * a.y + 2 * u * p * cy + p * p * b.y
-      ctx.globalAlpha = Math.min(1, Math.sin(p * Math.PI) * 1.5)
-      ctx.fillStyle = '#ffffff'
-      ctx.shadowColor = pulse.color
-      ctx.shadowBlur = 10
-      ctx.beginPath()
-      ctx.arc(px, py, 3, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.shadowBlur = 0
-      ctx.globalAlpha = 1
-    }
-  }
-
-  renderStage(nodes, cfg, state, speed, nowMs) {
-    if (!this.stageCanvas || !this.stageCtx || this.panelCollapsed) return
-    const rect = this.stageCanvas.getBoundingClientRect()
-    const w = Math.max(1, Math.round(rect.width))
-    const h = Math.max(1, Math.round(rect.height))
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
-    if (this.stageCanvas.width !== Math.round(w * dpr) || this.stageCanvas.height !== Math.round(h * dpr)) {
-      this.stageCanvas.width = Math.round(w * dpr)
-      this.stageCanvas.height = Math.round(h * dpr)
-    }
-    const ctx = this.stageCtx
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-
-    this.renderStarfield(ctx, w, h, this.stageStars, speed, Math.min(1, (cfg.opacity ?? 0.72) + 0.18), nowMs)
-
-    if (this.railHeaderEl) {
-      const n = Math.max(nodes.length - 1, state.activeSubagentCount || 0)
-      this.railHeaderEl.textContent = `${hyperspaceTitle(state)} HYPERSPACE · ${n} AGENT${n === 1 ? '' : 'S'} MEGACOOKING`
-    }
-
-    // Position Lead Clawd on left-center, worker agents in an arc/formation across the stage
-    const positions = nodes.map((node, i) => {
-      if (i === 0) return { x: Math.min(92, w * 0.14), y: h * 0.58 }
-      const count = Math.max(1, nodes.length - 1)
-      const frac = count === 1 ? 0.5 : (i - 1) / (count - 1)
-      const x = w * 0.28 + frac * (w * 0.64)
-      const wave = Math.sin(nowMs * 0.003 + i * 1.4) * 5
-      const y = h * (i % 2 === 1 ? 0.44 : 0.72) + wave
-      return { x, y }
-    })
-
-    // Draw ambient faint violet links from lead to workers
-    if (cfg.showInteractions !== false) {
-      const lead = positions[0]
-      ctx.strokeStyle = 'rgba(192, 132, 252, 0.22)'
-      ctx.lineWidth = 1
-      for (let i = 1; i < positions.length; i++) {
-        const p = positions[i]
-        ctx.beginPath()
-        ctx.moveTo(lead.x, lead.y)
-        ctx.quadraticCurveTo((lead.x + p.x) * 0.5, Math.min(lead.y, p.y) - 14, p.x, p.y)
-        ctx.stroke()
-      }
-
-      // Active animated interaction arcs & packets
-      for (const pulse of this.pulses) {
-        const a = positions[pulse.fromIdx]
-        const b = positions[pulse.toIdx]
-        if (!a || !b) continue
-        const t = Math.min(1, (nowMs - pulse.startMs) / pulse.durMs)
-        const mx = (a.x + b.x) * 0.5
-        const cy = Math.min(a.y, b.y) - 22
-        ctx.strokeStyle = pulse.color
-        ctx.globalAlpha = Math.sin(t * Math.PI) * 0.75
-        ctx.lineWidth = 2
-        ctx.beginPath()
-        ctx.moveTo(a.x, a.y)
-        ctx.quadraticCurveTo(mx, cy, b.x, b.y)
-        ctx.stroke()
-
-        const u = 1 - t
-        const px = u * u * a.x + 2 * u * t * mx + t * t * b.x
-        const py = u * u * a.y + 2 * u * t * cy + t * t * b.y
-        ctx.globalAlpha = 1
-        ctx.fillStyle = '#ffffff'
-        ctx.shadowColor = pulse.color
-        ctx.shadowBlur = 10
-        ctx.beginPath()
-        ctx.arc(px, py, 3.2, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.shadowBlur = 0
-      }
-    }
-
-    // Draw glowing pixel mini Clawd avatars & labels at each node
-    ctx.font = `600 11px ${getComputedStyle(this.stageCanvas).fontFamily}`
-    ctx.textAlign = 'center'
-    for (let i = 0; i < nodes.length; i++) {
-      const node = nodes[i]
-      const { x, y } = positions[i]
-      const bob = Math.sin(nowMs * 0.008 + i * 1.7) * 2
-      const auraColor = node.isLead ? '#c084fc' : node.status === 'waiting' ? '#f472b6' : '#38bdf8'
-
-      // Aura ring
-      ctx.fillStyle = auraColor
-      ctx.globalAlpha = 0.24
-      ctx.beginPath()
-      ctx.arc(x, y + bob, node.isLead ? 16 : 12, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.globalAlpha = 1
-
-      // Crisp pixel Clawd mini icon
-      const bw = node.isLead ? 16 : 12
-      const bh = node.isLead ? 10 : 8
-      ctx.fillStyle = '#d97757'
-      ctx.fillRect(Math.round(x - bw / 2), Math.round(y - bh / 2 + bob - 2), bw, bh)
-      // Legs
-      ctx.fillRect(Math.round(x - bw / 2 + 1), Math.round(y + bh / 2 + bob - 2), 2, 3)
-      ctx.fillRect(Math.round(x + bw / 2 - 3), Math.round(y + bh / 2 + bob - 2), 2, 3)
-      // Eyes
-      ctx.fillStyle = '#140c1f'
-      ctx.fillRect(Math.round(x - bw / 4 - 1), Math.round(y - 2 + bob), 2, 2)
-      ctx.fillRect(Math.round(x + bw / 4 - 1), Math.round(y - 2 + bob), 2, 2)
-
-      // Label pill
-      ctx.fillStyle = 'rgba(15, 8, 30, 0.85)'
-      const tw = Math.min(110, ctx.measureText(node.title).width + 10)
-      ctx.fillRect(Math.round(x - tw / 2), Math.round(y + 11), Math.round(tw), 14)
-      ctx.fillStyle = '#f3e8ff'
-      ctx.fillText(node.title, x, y + 21)
-    }
-  }
-
-  renderRibbon(cfg, speed, nowMs) {
-    if (!this.stageCanvas || !this.stageCtx) return
-    const rect = this.stageCanvas.getBoundingClientRect()
-    const w = Math.max(1, Math.round(rect.width))
-    const h = Math.max(1, Math.round(rect.height))
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
-    if (this.stageCanvas.width !== Math.round(w * dpr) || this.stageCanvas.height !== Math.round(h * dpr)) {
-      this.stageCanvas.width = Math.round(w * dpr)
-      this.stageCanvas.height = Math.round(h * dpr)
-    }
-    const ctx = this.stageCtx
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    this.renderStarfield(ctx, w, h, this.stageStars, speed * 1.15, Math.min(1, (cfg.opacity ?? 0.72) + 0.15), nowMs, true)
-
-    // Glowing arcs hopping near Clawd & minis along the right rim
-    if (cfg.showInteractions !== false) {
-      for (let i = 0; i < 4; i++) {
-        const p = ((nowMs * 0.0009 + i * 0.27) % 1)
-        const x1 = w - 28 - i * 36
-        const x2 = x1 - 44
-        const mx = (x1 + x2) * 0.5
-        const u = 1 - p
-        const px = u * u * x1 + 2 * u * p * mx + p * p * x2
-        const py = u * u * (h - 6) + 2 * u * p * 6 + p * p * (h - 6)
-        ctx.fillStyle = i % 2 === 0 ? '#e879f9' : '#38bdf8'
-        ctx.shadowColor = ctx.fillStyle
-        ctx.shadowBlur = 7
-        ctx.beginPath()
-        ctx.arc(px, py, 2.2, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.shadowBlur = 0
-      }
-    }
-  }
-
-  renderMatrixRain(pane, opacity, nowMs) {
-    const canvas = this.ensureRainCanvas(pane)
-    if (!canvas || !this.rainCtx) return
-    if (nowMs - this.lastRainTick < 55) return
-    this.lastRainTick = nowMs
-
-    const rect = pane.getBoundingClientRect()
-    const w = Math.max(1, Math.round(rect.width))
-    const h = Math.max(1, Math.round(rect.height))
-    const ctx = this.rainCtx
-    const colW = 18
-    const stepOnce = () => {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.11)'
-      ctx.fillRect(0, 0, w, h)
-      ctx.font = '13px ui-monospace, SFMono-Regular, Menlo, monospace'
-      for (let i = 0; i < this.rainDrops.length; i++) {
-        const drop = this.rainDrops[i]
-        const ch = MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)]
-        const x = i * colW + 3
-        const y = drop.y
-        ctx.fillStyle = `rgba(180, 255, 200, ${Math.min(0.95, opacity * 1.8).toFixed(3)})`
-        ctx.fillText(ch, x, y)
-        ctx.fillStyle = `rgba(0, 255, 102, ${Math.min(0.85, opacity * 1.15).toFixed(3)})`
-        ctx.fillText(MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)], x, y - 14)
-        drop.y += drop.speed
-        if (drop.y > h + 30 && Math.random() > 0.94) {
-          drop.y = -20
-          drop.speed = 5 + Math.random() * 8
-        }
-      }
-    }
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w
-      canvas.height = h
-      const cols = Math.ceil(w / colW)
-      this.rainDrops = Array.from({ length: cols }, () => ({
-        y: Math.random() * h,
-        speed: 5 + Math.random() * 8,
-      }))
-      // Pre-warm trails so falling columns look rich right from the first frame
-      for (let k = 0; k < 14; k++) stepOnce()
+      ctx.clearRect(0, 0, w, h)
+      if (!showInteractions || !this.packets.flying.length) return
+      const from = el.getBoundingClientRect()
+      const spots = new Map(
+        [...chips.children].map((chip, i) => {
+          const r = chip.getBoundingClientRect()
+          return [nodes[i].id, { x: r.left - from.left + r.width / 2, y: r.top - from.top }]
+        }),
+      )
+      this.packets.draw(ctx, spots, a => a.y - 4, nowMs, 2)
       return
     }
-    stepOnce()
+    stars.draw(ctx, w, h, { dark: true, opacity: Math.min(1, opacity + 0.15), speed, nowMs, horizon: style === 'ribbon' ? 0.85 : 0.5 })
+    if (style === 'stage') {
+      drawStage(ctx, w, h, { nodes, packets: this.packets, showInteractions, font: getComputedStyle(el).fontFamily, nowMs, top: 24 })
+    } else if (showInteractions) {
+      drawRibbonPackets(ctx, w, h, nodes, this.packets, nowMs)
+    }
+  }
+
+  renderChips(nodes, nowMs) {
+    const { chips } = this.panel
+    const key = JSON.stringify(nodes)
+    if (key !== this.panel.key) {
+      this.panel.key = key
+      this.panel.facesMs = -Infinity
+      chips.replaceChildren(...nodes.map(chipFor))
+    }
+    // Once a second, because the user's own sprites load late and can change
+    if (nowMs - this.panel.facesMs < 1000) return
+    this.panel.facesMs = nowMs
+    nodes.forEach((node, i) => {
+      const { ctx, w, h } = fitCanvas(chips.children[i].firstChild, 2)
+      if (!w) return
+      ctx.clearRect(0, 0, w, h)
+      drawAgent(ctx, node, w / 2, h, h)
+    })
   }
 
   update({ pane, composerAnchor, config, state, nowMs, reducedMotion }) {
-    this.pane = pane
-    this.composerAnchor = composerAnchor
+    const { hyperspace, effects } = config
+    const warps = Boolean(state.hyperspaceActive) && !reducedMotion && Boolean(pane)
+    const rains = !warps && !reducedMotion && Boolean(pane) && (effects.matrixRain === 'on' || (effects.matrixRain === 'auto' && state.isMatrixTheme))
+    const Scene = warps && hyperspace.style === 'backdrop-rail' ? Starfield : rains ? Rain : null
 
-    const hyperCfg = config?.hyperspace || {}
-    const fxCfg = config?.effects || {}
-    const style = hyperCfg.style || 'backdrop-rail'
-    const hyperspaceActive = Boolean(state.hyperspaceActive) && style !== 'off' && !reducedMotion
-
-    // 1. Matrix digital rain backdrop (auto on Matrix theme, or Always On in Settings)
-    const rainMode = fxCfg.matrixRain || 'auto'
-    const shouldRain =
-      !reducedMotion &&
-      !hyperspaceActive &&
-      (rainMode === 'on' || (rainMode === 'auto' && Boolean(state.isMatrixTheme)))
-
-    if (shouldRain && pane) {
-      this.renderMatrixRain(pane, Number(fxCfg.matrixRainOpacity ?? 0.24), nowMs)
+    if (!Scene) {
+      this.backdrop.unmount()
+      this.scene = null
     } else {
-      this.removeRainCanvas()
-    }
-
-    // 2. Purple Hyperspace Ultracode & Workflow visuals
-    if (!hyperspaceActive || !pane) {
-      this.removeBgCanvas()
-      this.removePanel()
-      return
-    }
-
-    const baseSpeed = Number(hyperCfg.warpSpeed ?? 1.0)
-    const scaleBoost = fxCfg.intensityScaling !== false ? 1 + (state.activityIntensity || 0) * 1.35 : 1
-    const speed = baseSpeed * scaleBoost
-    const opacity = Number(hyperCfg.opacity ?? 0.72)
-
-    // Full-chat backdrop starfield when in default 'backdrop-rail' style
-    if (style === 'backdrop-rail') {
-      const bg = this.ensureBgCanvas(pane)
-      if (bg && this.bgCtx) {
-        const rect = pane.getBoundingClientRect()
-        const w = Math.max(1, Math.round(rect.width))
-        const h = Math.max(1, Math.round(rect.height))
-        const dpr = Math.min(1.5, window.devicePixelRatio || 1)
-        if (bg.width !== Math.round(w * dpr) || bg.height !== Math.round(h * dpr)) {
-          bg.width = Math.round(w * dpr)
-          bg.height = Math.round(h * dpr)
-        }
-        this.bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
-        this.renderStarfield(this.bgCtx, w, h, this.stars, speed, opacity, nowMs)
+      if (!(this.scene instanceof Scene)) {
+        this.backdrop.unmount()
+        this.scene = new Scene()
       }
-    } else {
-      this.removeBgCanvas()
+      this.backdrop.mount(pane, composerAnchor, nowMs)
     }
+    if (warps && composerAnchor) this.mountPanel(composerAnchor, hyperspace.style)
+    else this.removePanel()
 
-    // Mount & render foreground rail / stage / ribbon
-    this.ensurePanel(composerAnchor, style)
-    const nodes = this.buildAgentNodes(state, Boolean(hyperCfg.previewMode))
-    this.ingestInteractions(nodes, state, nowMs, true)
+    if (nowMs - this.lastFrameMs < FRAME_MS - 2) return
+    this.lastFrameMs = nowMs
 
-    if (style === 'backdrop-rail') {
-      this.renderRailNodesAndArcs(nodes, hyperCfg, state, nowMs)
-    } else if (style === 'stage') {
-      this.renderStage(nodes, hyperCfg, state, speed, nowMs)
-    } else if (style === 'ribbon') {
-      this.renderRibbon(hyperCfg, speed, nowMs)
+    const speed = hyperspace.warpSpeed * (effects.intensityScaling ? 1 + (state.activityIntensity || 0) : 1)
+    if (Scene) {
+      const { ctx, w, h } = fitCanvas(this.backdrop.canvas, 1.5)
+      const opacity = rains ? effects.matrixRainOpacity : hyperspace.opacity
+      if (w && h) this.scene.draw(ctx, w, h, { dark: this.backdrop.dark, lane: this.backdrop.lane, opacity, speed, nowMs })
+    }
+    if (this.panel) {
+      if (state.threadId !== this.threadId) {
+        this.threadId = state.threadId
+        this.packets = new Packets()
+        this.farewells = new Farewells()
+      }
+      const nodes = this.farewells.add(agentNodes(state, config, hyperspace.previewMode), state, nowMs)
+      this.packets.update(nodes, state, nowMs, hyperspace.previewMode)
+      this.drawPanel(nodes, { config, state, speed, opacity: hyperspace.opacity, showInteractions: hyperspace.showInteractions, nowMs })
     }
   }
 
   destroy() {
-    this.removeBgCanvas()
-    this.removeRainCanvas()
+    this.backdrop.unmount()
+    this.scene = null
     this.removePanel()
   }
+}
+
+/* Settings previews */
+
+const previews = new WeakMap() // canvas -> { stars, rain, panelStars, packets, layer, dark, checkedMs }
+
+function previewOf(canvas, nowMs) {
+  let preview = previews.get(canvas)
+  if (!preview) {
+    preview = { stars: new Starfield(), rain: new Rain(), panelStars: new Starfield(), packets: new Packets(), layer: document.createElement('canvas'), checkedMs: -Infinity }
+    previews.set(canvas, preview)
+  }
+  if (Math.abs(nowMs - preview.checkedMs) > 1000) {
+    preview.checkedMs = nowMs
+    preview.dark = isDarkBehind(canvas)
+  }
+  return preview
+}
+
+/** Draws with its own canvas under the current drawing, because the scenes clear theirs. */
+function drawLayer(ctx, layer, scene, x, y, w, h, options) {
+  const scale = ctx.getTransform().a
+  if (layer.width !== Math.round(w * scale) || layer.height !== Math.round(h * scale)) {
+    layer.width = Math.round(w * scale)
+    layer.height = Math.round(h * scale)
+  }
+  const inner = layer.getContext('2d')
+  inner.setTransform(scale, 0, 0, scale, 0, 0)
+  scene.draw(inner, w, h, options)
+  ctx.drawImage(layer, x, y, w, h)
+}
+
+/** A small chat: two messages and a message box. Returns the box. */
+function drawMockChat(ctx, w, h, dark) {
+  const ink = dark ? '255, 255, 255' : '20, 12, 40'
+  const box = { x: w * 0.14, y: h * 0.76, w: w * 0.72, h: h * 0.17 }
+  const bar = (x, y, width, alpha, height = 4) => {
+    ctx.fillStyle = `rgba(${ink}, ${alpha})`
+    ctx.beginPath()
+    ctx.roundRect(x, y, width, height, height / 2)
+    ctx.fill()
+  }
+  bar(w * 0.52, h * 0.1, w * 0.34, 0.16, 11)
+  bar(box.x, h * 0.24, w * 0.46, 0.45)
+  bar(box.x, h * 0.31, w * 0.36, 0.45)
+  ctx.fillStyle = dark ? '#18181b' : '#ffffff'
+  ctx.strokeStyle = `rgba(${ink}, 0.22)`
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.roundRect(box.x, box.y, box.w, box.h, 6)
+  ctx.fill()
+  ctx.stroke()
+  bar(box.x + 8, box.y + box.h / 2 - 2, box.w * 0.3, 0.3)
+  return box
+}
+
+const PREVIEW_CONFIG = {
+  him: {},
+  minis: [{}],
+  avatars: { lead: 'auto', providers: {}, models: {} },
+  subagents: { avatarMode: 'auto', avatar: 'clawd', outfitMode: 'none' },
+}
+const PREVIEW_STATE = { working: true, action: 'delegate', driver: 'claudeAgent', provider: 'claudeAgent', model: 'claude-opus-5' }
+
+export function drawHyperspacePreview(canvas, { style, opacity, warpSpeed, showInteractions }, nowMs) {
+  const { ctx, w, h } = fitCanvas(canvas, 2)
+  if (!w || !h) return
+  const { stars, panelStars, packets, layer, dark } = previewOf(canvas, nowMs)
+  if (style === 'backdrop-rail') stars.draw(ctx, w, h, { dark, opacity, speed: warpSpeed, nowMs })
+  else ctx.clearRect(0, 0, w, h)
+  const box = drawMockChat(ctx, w, h, dark)
+  if (style === 'off') return
+
+  const nodes = agentNodes(PREVIEW_STATE, PREVIEW_CONFIG, true)
+  packets.update(nodes, PREVIEW_STATE, nowMs, true)
+  const height = { 'backdrop-rail': 24, stage: h * 0.36, ribbon: 16 }[style]
+  const panel = { x: box.x, y: box.y - height - (style === 'ribbon' ? 0 : 3), w: box.w, h: height }
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(panel.x, panel.y, panel.w, panel.h, style === 'ribbon' ? [6, 6, 0, 0] : 6)
+  ctx.clip()
+  ctx.fillStyle = '#1c0a38'
+  ctx.fillRect(panel.x, panel.y, panel.w, panel.h)
+  if (style !== 'backdrop-rail') {
+    drawLayer(ctx, layer, panelStars, panel.x, panel.y, panel.w, panel.h, { dark: true, opacity: Math.min(1, opacity + 0.15), speed: warpSpeed, nowMs })
+  }
+  ctx.translate(panel.x, panel.y)
+  if (style === 'stage') {
+    drawStage(ctx, panel.w, panel.h, { nodes, packets, showInteractions, nowMs, labels: false })
+  } else if (style === 'ribbon') {
+    if (showInteractions) drawRibbonPackets(ctx, panel.w, panel.h, nodes, packets, nowMs)
+  } else {
+    const gap = panel.w / nodes.length
+    const spots = new Map(nodes.map((node, i) => [node.id, { x: gap * (i + 0.5), y: 7 }]))
+    nodes.forEach((node, i) => drawAgent(ctx, node, gap * (i + 0.5), panel.h - 2, 17))
+    if (showInteractions) packets.draw(ctx, spots, () => 3, nowMs, 1.5)
+  }
+  ctx.restore()
+  ctx.strokeStyle = 'rgba(168, 85, 247, 0.65)'
+  ctx.beginPath()
+  ctx.roundRect(panel.x, panel.y, panel.w, panel.h, style === 'ribbon' ? [6, 6, 0, 0] : 6)
+  ctx.stroke()
+}
+
+export function drawRainPreview(canvas, { opacity }, nowMs) {
+  const { ctx, w, h } = fitCanvas(canvas, 2)
+  if (!w || !h) return
+  const { rain, layer, dark } = previewOf(canvas, nowMs)
+  ctx.clearRect(0, 0, w, h)
+  drawLayer(ctx, layer, rain, 0, 0, w, h, { dark, opacity, nowMs, lane: { left: w * 0.14, right: w * 0.86 } })
+  drawMockChat(ctx, w, h, dark)
 }

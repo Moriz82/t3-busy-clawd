@@ -1,48 +1,38 @@
 /**
- * Native "Busy Clawd" Settings tab injected seamlessly into T3 Code's Settings sidebar.
- * Mirrors T3 Code's native theme tokens and exposes every customization:
- * - Wardrobe & Theme Presets (including Matrix, Blue Team, Red Team, Hacked, Stock)
- * - Status Ticker & Quips (custom placement, custom entries editor, "Exclude default quips" checkbox)
- * - Purple Hyperspace Ultracode Visuals (look selector, trigger mode, opacity/speed, live preview) + Subagents
- * - Extra Animations & FX (all 6 toggles, Matrix Digital Rain mode, retro sound cues + test button)
- * - Plugin Hook Status (update-proof Electron startup hook install/uninstall + live watcher)
+ * The "Busy Clawd" page inside T3 Code's Settings: puts itself in the sidebar, swaps itself in for T3's page and puts that
+ * back on leave. What is on the page lives in settings/.
  */
+import { listAvatars } from '../avatars/index.js'
 import { routeFromLocation } from './scope.js'
+import { Controls, button, el, stack } from './settings/dom.js'
+import { leadAvatar } from './settings/draw.js'
+import { PreviewScheduler } from './settings/previews.js'
+import { SettingsStage } from './settings/stage.js'
+import { animationsTab } from './settings/tab-animations.js'
+import { characterTab } from './settings/tab-character.js'
+import { hyperspaceTab } from './settings/tab-hyperspace.js'
+import { outfitTab } from './settings/tab-outfit.js'
+import { pluginTab } from './settings/tab-plugin.js'
+import { presetsTab } from './settings/tab-presets.js'
+import { subagentsTab } from './settings/tab-subagents.js'
+import { tickerTab } from './settings/tab-ticker.js'
 
 const CLAWD_ICON_SVG = `<svg viewBox="0 0 16 16" class="size-4 shrink-0" aria-hidden="true"><rect x="2" y="4" width="12" height="8" rx="1" fill="#d97757"/><rect x="0" y="7" width="2" height="3" fill="#d97757"/><rect x="14" y="7" width="2" height="3" fill="#d97757"/><rect x="3" y="12" width="2" height="2" fill="#bf5f3e"/><rect x="6" y="12" width="2" height="2" fill="#bf5f3e"/><rect x="9" y="12" width="2" height="2" fill="#bf5f3e"/><rect x="11" y="12" width="2" height="2" fill="#bf5f3e"/><rect x="4" y="6" width="2" height="2" fill="#18181b"/><rect x="10" y="6" width="2" height="2" fill="#18181b"/></svg>`
 
-function el(tag, attrs = {}, children = []) {
-  const node = document.createElement(tag)
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === null) continue
-    if (k === 'className') node.className = v
-    else if (k === 'text') node.textContent = v
-    else if (k === 'html') node.innerHTML = v
-    else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v)
-    else if (k === 'checked' || k === 'disabled' || k === 'value') node[k] = v
-    else node.setAttribute(k, String(v))
-  }
-  for (const c of Array.isArray(children) ? children : [children]) {
-    if (c === null || c === undefined || c === false) continue
-    node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)
-  }
-  if (attrs.type === 'range') {
-    const fill = () => node.style.setProperty('--fill', `${((node.value - node.min) / (node.max - node.min)) * 100}%`)
-    fill()
-    node.addEventListener('input', fill)
-  }
-  return node
-}
+const TABS = [
+  { id: 'character', label: 'Character', build: characterTab },
+  { id: 'outfit', label: 'Outfit', build: outfitTab },
+  { id: 'subagents', label: 'Subagents', build: subagentsTab },
+  { id: 'presets', label: 'Presets', build: presetsTab },
+  { id: 'ticker', label: 'Ticker', build: tickerTab },
+  { id: 'hyperspace', label: 'Hyperspace', build: hyperspaceTab },
+  { id: 'animations', label: 'Animations', build: animationsTab },
+  { id: 'plugin', label: 'Plugin', build: pluginTab },
+]
+/** Who the preview draws while no thread is open. */
+const SOMEONE = { driver: 'claudeAgent', provider: 'claudeAgent', model: null }
 
 const onSettingsRoute = () => routeFromLocation(location).startsWith('/settings')
-
-/** A T3-style settings section: heading above a card whose children are divided rows. */
-function section(title, children) {
-  return el('section', { className: 't3bc-ns-section' }, [
-    el('h2', { className: 't3bc-ns-section-title', text: title }),
-    el('div', { className: 't3bc-ns-card' }, children),
-  ])
-}
 
 export class NativeSettingsController {
   constructor({ bridgeUrl, getConfig, setConfig, getCatalog, getState, sound }) {
@@ -57,14 +47,11 @@ export class NativeSettingsController {
     this.panelEl = null
     this.nativeActive = null
     this.active = false
-    this.subtab = 'wardrobe'
-    this.wardrobeSlot = 'hat'
+    this.subtab = 'character'
+    this.memory = {}
     this.saveTimer = null
-    this.toastMsg = ''
     this.toastTimer = null
-    this.previewCanvas = null
-    this.previewRaf = null
-    this.pluginStatus = null
+    this.shell = null // what is on the page while it is open
   }
 
   openNativeTab() {
@@ -190,16 +177,13 @@ export class NativeSettingsController {
       parts.bodyWrap.appendChild(this.panelEl)
     }
     this.panelEl.style.display = 'flex'
-    this.refreshPluginStatus()
-    this.renderPanel()
+    this.closeShell()
+    this.openShell()
   }
 
   deactivateTab() {
     this.active = false
-    if (this.previewRaf) {
-      cancelAnimationFrame(this.previewRaf)
-      this.previewRaf = null
-    }
+    this.closeShell()
     if (this.panelEl) this.panelEl.style.display = 'none'
     const parts = this.findSettingsContentHost()
     if (parts) delete parts.contentCol.dataset.t3bcActive
@@ -229,808 +213,176 @@ export class NativeSettingsController {
     }
   }
 
-  showToast(msg) {
-    this.toastMsg = msg
-    const t = this.panelEl?.querySelector('.t3bc-ns-toast')
-    if (t) {
-      t.textContent = msg
-      t.classList.add('is-show')
-    }
-    if (this.toastTimer) clearTimeout(this.toastTimer)
-    this.toastTimer = setTimeout(() => {
-      this.toastMsg = ''
-      const t2 = this.panelEl?.querySelector('.t3bc-ns-toast')
-      if (t2) t2.classList.remove('is-show')
-    }, 2400)
+  openShell() {
+    const stage = new SettingsStage({
+      getConfig: this.getConfig,
+      getWho: () => this.who(),
+      onTurnOn: () => this.commit(cfg => { cfg.effects.enabled = true }),
+    })
+    const previews = new PreviewScheduler()
+    previews.stage = stage
+    const toast = el('div', { className: 't3bc-ns-toast', role: 'status' })
+    const scroll = el('div', { className: 't3bc-ns-scroll', role: 'tabpanel', id: 't3bc-ns-tabpanel', tabindex: '-1' })
+    const tabs = TABS.map(tab =>
+      el('button', {
+        type: 'button',
+        role: 'tab',
+        id: `t3bc-ns-tab-${tab.id}`,
+        'aria-controls': 't3bc-ns-tabpanel',
+        className: 't3bc-ns-tab',
+        text: tab.label,
+        onClick: () => this.openTab(tab.id),
+      }),
+    )
+    const list = el('div', { className: 't3bc-ns-tabs', role: 'tablist', 'aria-label': 'Busy Clawd settings' }, tabs)
+    list.addEventListener('keydown', e => {
+      const at = tabs.indexOf(document.activeElement)
+      const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key]
+      if (at < 0 || to === undefined) return
+      e.preventDefault()
+      const next = (to + tabs.length) % tabs.length
+      this.openTab(TABS[next].id)
+      tabs[next].focus()
+    })
+    this.shell = { stage, previews, toast, scroll, tabs, controls: null, leave: [], builtFor: null }
+    this.panelEl.replaceChildren(list, el('div', { className: 't3bc-ns-pinned' }, [stage.node, toast]), scroll)
+    this.openTab(this.subtab)
+    previews.start()
   }
 
-  async refreshPluginStatus() {
-    try {
-      const r = await fetch(`${this.bridgeUrl}/api/plugin-status`)
-      if (r.ok) {
-        this.pluginStatus = await r.json()
-        if (this.active && this.subtab === 'plugin') this.renderPanel()
+  closeShell() {
+    if (!this.shell) return
+    for (const fn of this.shell.leave) fn()
+    this.shell.previews.stop()
+    this.shell.stage.destroy()
+    this.shell = null
+    this.panelEl.replaceChildren()
+  }
+
+  openTab(id) {
+    this.subtab = id
+    this.shell.stage.who = null
+    this.buildTab()
+    this.shell.scroll.scrollTop = 0
+  }
+
+  buildTab() {
+    const { shell } = this
+    for (const fn of shell.leave) fn()
+    shell.leave = []
+    TABS.forEach((tab, i) => {
+      const isOn = tab.id === this.subtab
+      shell.tabs[i].setAttribute('aria-selected', String(isOn))
+      shell.tabs[i].tabIndex = isOn ? 0 : -1
+      if (isOn) {
+        shell.scroll.setAttribute('aria-labelledby', shell.tabs[i].id)
+        shell.tabs[i].scrollIntoView({ block: 'nearest', inline: 'nearest' })
       }
-    } catch {}
+    })
+    shell.previews.reset(shell.scroll)
+    shell.controls = new Controls({ getConfig: this.getConfig, commit: (mutator, options) => this.commit(mutator, options) })
+    shell.builtFor = this.contentKey()
+    const catalog = this.getCatalog()
+    const body = catalog
+      ? TABS.find(tab => tab.id === this.subtab).build(this.page(catalog))
+      : stack([el('p', { className: 't3bc-ns-row-desc', text: `Waiting for the Busy Clawd bridge at ${this.bridgeUrl}. Start it with "t3-busy-clawd gui".` })])
+    shell.scroll.replaceChildren(el('div', { className: 't3bc-ns-inner' }, [body]))
   }
 
-  commitConfig(mutator, { immediate = false, rerender = true } = {}) {
+  /** What the tabs are built from. Anything else that changes is shown in place. */
+  contentKey() {
+    return JSON.stringify([Boolean(this.getCatalog()), listAvatars()])
+  }
+
+  /** The config, the catalog or the sprites changed. */
+  renderPanel() {
+    const { shell } = this
+    if (!shell || !this.active) return
+    if (shell.builtFor === this.contentKey()) {
+      shell.controls.sync()
+      shell.previews.invalidate()
+      return
+    }
+    const { scrollTop } = shell.scroll
+    const labelOf = node => node.getAttribute('aria-label') || node.textContent
+    const focused = shell.scroll.contains(document.activeElement) ? labelOf(document.activeElement) : null
+    this.buildTab()
+    shell.scroll.scrollTop = scrollTop
+    if (focused) [...shell.scroll.querySelectorAll('button, input')].find(node => labelOf(node) === focused)?.focus({ preventScroll: true })
+  }
+
+  /** What a tab gets to work with. */
+  page(catalog) {
+    const { shell } = this
+    return {
+      catalog,
+      controls: shell.controls,
+      stage: shell.stage,
+      memory: this.memory,
+      sound: this.sound,
+      bridgeUrl: this.bridgeUrl,
+      config: this.getConfig,
+      state: this.getState,
+      who: () => shell.stage.who || this.who(),
+      leadAvatar: () => leadAvatar(this.getConfig(), shell.stage.who || this.who()),
+      canvas: (draw, mode, className) => shell.previews.add(el('canvas', { className, 'aria-hidden': 'true' }), draw, mode),
+      onLeave: fn => shell.leave.push(fn),
+      toast: text => this.showToast(text),
+      api: (path, body) => this.api(path, body),
+      confirmButton: (text, label, onConfirm) => this.confirmButton(text, label, onConfirm),
+    }
+  }
+
+  who() {
+    const { driver, provider, model } = this.getState() || {}
+    return driver || provider || model ? { driver, provider, model } : SOMEONE
+  }
+
+  commit(mutator, { immediate = true } = {}) {
     const next = structuredClone(this.getConfig())
     mutator(next)
     this.setConfig(next)
-    if (rerender && this.active) this.renderPanel()
-
-    const send = async () => {
-      try {
-        await fetch(`${this.bridgeUrl}/api/config`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(this.getConfig()),
-        })
-      } catch {}
-    }
-    if (this.saveTimer) clearTimeout(this.saveTimer)
-    if (immediate) send()
-    else this.saveTimer = setTimeout(send, 140)
+    this.renderPanel()
+    clearTimeout(this.saveTimer)
+    // Sends this config, not the current one: the bridge's echo of an earlier change may arrive in between.
+    this.saveTimer = setTimeout(() => this.api('/api/config', next), immediate ? 0 : 140)
   }
 
-  async applyColorThemeAndLook(preset) {
-    const catalog = this.getCatalog()
-    const crewObj = catalog?.crews?.find(c => c.id === preset.crew)
-    // 1. Update Clawd outfit & FX purely in plugin config (never bakes Clawd into a theme)
-    this.commitConfig(
-      cfg => {
-        cfg.base = preset.base
-        cfg.crew = preset.crew || ''
-        cfg.fx = preset.fx || 'none'
-        cfg.him = crewObj ? { ...crewObj.him } : {}
-        cfg.minis = crewObj ? crewObj.minis.map(m => ({ ...m })) : [{}, {}, {}, {}, {}]
-      },
-      { immediate: true, rerender: true },
-    )
-    // 2. Optionally switch T3 Code's pure color theme (zero Clawd CSS inside the theme!)
-    const targetThemeId = preset.id === 'default' ? 't3-code' : preset.themeId
-    this.showToast(`Switching T3 color theme to "${targetThemeId}"...`)
+  /** GET without a body, POST with one. Never throws: { ok, data }. */
+  async api(path, body) {
     try {
-      const r = await fetch(`${this.bridgeUrl}/api/activate-theme`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ themeId: targetThemeId, preset: preset.id }),
-      })
-      if (r.ok) this.showToast(`Applied "${preset.name.replace(/^Busy Clawd:\s*/i, '')}" color theme + look!`)
-      else this.showToast('Updated Clawd outfit live')
+      const r = await fetch(this.bridgeUrl + path, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      return { ok: r.ok, data: await r.json() }
     } catch {
-      this.showToast('Updated Clawd outfit live')
+      return { ok: false, data: null }
     }
   }
 
-  startPreviewLoop(canvas) {
-    if (this.previewRaf) cancelAnimationFrame(this.previewRaf)
-    this.previewCanvas = canvas
-    const ctx = canvas.getContext('2d')
-    let lastDraw = 0
-    const tick = now => {
-      if (!this.active || !canvas.isConnected) return
-      if (now - lastDraw >= 65) {
-        lastDraw = now
-        const engine = window.__T3BC_ENGINE__
-        const cfg = this.getConfig()
-        if (engine && ctx) {
-          const everyone = engine.everyoneFrom({ him: cfg.him || {}, minis: cfg.minis || [{}, {}, {}, {}, {}] })
-          const t = Math.floor(now / 120)
-          const helpers = [0, 1].map(i => ({ id: i + 1, look: i, wears: everyone.minis[i] || {}, age: 40 + t + i * 7, place: i }))
-          const parts = engine.frame(
-            'command',
-            t,
-            Number(cfg.computer) || 0,
-            { act: 'command', t },
-            { helpers, room: 2, most: engine.MOST_HELPERS },
-            0,
-            undefined,
-            t % 40 === 0,
-            { outfit: everyone.him },
-          )
-          const unitW = engine.WIDTH + 2 * engine.HELPER_WIDTH
-          const scale = 2
-          if (canvas.width !== unitW * scale || canvas.height !== engine.HEIGHT * scale) {
-            canvas.width = unitW * scale
-            canvas.height = engine.HEIGHT * scale
-          }
-          ctx.clearRect(0, 0, canvas.width, canvas.height)
-          for (const [x, y, w, h, c] of parts) {
-            ctx.fillStyle = engine.remapSpriteColor ? engine.remapSpriteColor(c, cfg.fx || 'none') : c
-            ctx.fillRect(Math.round(x * scale), Math.round(y * scale), Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)))
-          }
-        }
-      }
-      this.previewRaf = requestAnimationFrame(tick)
-    }
-    this.previewRaf = requestAnimationFrame(tick)
+  showToast(text) {
+    const toast = this.shell?.toast
+    if (!toast) return
+    toast.textContent = text
+    toast.classList.add('is-show')
+    clearTimeout(this.toastTimer)
+    this.toastTimer = setTimeout(() => toast.classList.remove('is-show'), 2600)
   }
 
-  renderToggleRow(title, desc, checked, onChange) {
-    const input = el('input', {
-      type: 'checkbox',
-      checked: Boolean(checked),
-      onChange: e => onChange(e.target.checked),
+  /** Asks once more on the same button before it does something that cannot be undone. */
+  confirmButton(text, label, onConfirm) {
+    let isAsking = false
+    const node = button(text, () => {
+      if (isAsking) return onConfirm()
+      isAsking = true
+      node.textContent = `${text}?`
+      node.setAttribute('aria-label', `${label}? Press again to confirm`)
+      node.classList.add('is-danger')
+    }, { 'aria-label': label })
+    node.addEventListener('blur', () => {
+      isAsking = false
+      node.textContent = text
+      node.setAttribute('aria-label', label)
+      node.classList.remove('is-danger')
     })
-    return el('label', { className: 't3bc-ns-row' }, [
-      el('div', { className: 't3bc-ns-row-text' }, [
-        el('div', { className: 't3bc-ns-row-title', text: title }),
-        desc ? el('div', { className: 't3bc-ns-row-desc', text: desc }) : null,
-      ]),
-      el('span', { className: 't3bc-ns-switch' }, [input, el('span', { className: 't3bc-ns-slider' })]),
-    ])
-  }
-
-  renderSegment(options, current, onPick) {
-    return el(
-      'div',
-      { className: 't3bc-ns-seg' },
-      options.map(opt =>
-        el('button', {
-          type: 'button',
-          className: `t3bc-ns-seg-btn${current === opt.id ? ' is-active' : ''}`,
-          text: opt.label,
-          onClick: () => onPick(opt.id),
-        }),
-      ),
-    )
-  }
-
-  renderWardrobeTab(cfg, catalog) {
-    const wrap = el('div', { className: 't3bc-ns-stack' })
-
-    // Live interactive preview banner
-    const previewCanvas = el('canvas', { className: 't3bc-ns-preview-canvas' })
-    const previewCard = section('Preview', [el('div', { className: 't3bc-ns-preview-card' }, [
-      el('div', { className: 't3bc-ns-preview-info' }, [
-        el('div', {
-          className: 't3bc-ns-row-desc',
-          text: 'Clawd works on any T3 Code theme. Outfit changes apply right away.',
-        }),
-        el('div', { className: 't3bc-ns-btn-row' }, [
-          el('button', {
-            type: 'button',
-            className: 't3bc-ns-btn',
-            text: 'Use stock T3 Code theme',
-            onClick: async () => {
-              const r = await fetch(`${this.bridgeUrl}/api/activate-theme`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ themeId: 't3-code' }),
-              })
-              if (r.ok) this.showToast('Switched to stock T3 Code theme (Clawd keeps rendering via plugin!)')
-            },
-          }),
-          el('button', {
-            type: 'button',
-            className: 't3bc-ns-btn',
-            text: 'Clear outfit',
-            onClick: () => this.commitConfig(c => { c.him = {}; c.crew = '' }, { immediate: true }),
-          }),
-        ]),
-      ]),
-      previewCanvas,
-    ])])
-    wrap.appendChild(previewCard)
-    this.startPreviewLoop(previewCanvas)
-
-    // Optional Pure Color Themes + Matching Look (zero Clawd CSS baked into themes)
-    const presets = catalog?.presets || []
-    wrap.appendChild(
-      section('Color themes', [
-        el('div', {
-          className: 't3bc-ns-row-desc',
-          text: 'Switch T3 Code to one of these palettes and dress Clawd to match, or keep the theme you already use.',
-        }),
-        el(
-          'div',
-          { className: 't3bc-ns-preset-grid' },
-          presets.map(p =>
-            el(
-              'button',
-              {
-                type: 'button',
-                className: `t3bc-ns-preset${cfg.base === p.base ? ' is-active' : ''}`,
-                onClick: () => this.applyColorThemeAndLook(p),
-              },
-              [
-                el('span', { className: `t3bc-ns-swatch is-${p.id}` }),
-                el('div', {}, [
-                  el('div', { className: 't3bc-ns-preset-name', text: p.id === 'default' ? 'Stock T3 Code' : p.name.replace('Busy Clawd: ', '') }),
-                  el('div', { className: 't3bc-ns-preset-meta', text: p.id === 'matrix' ? 'Terracotta Clawd · Matrix Coat + Shades' : `Pure color · FX: ${p.fx}` }),
-                ]),
-              ],
-            ),
-          ),
-        ),
-      ]),
-    )
-
-    // Wardrobe slot picker (Hat / Clothes / Accessory / Crews)
-    const slots = [
-      { id: 'hat', label: `Hats (${catalog?.hat?.length || 0})` },
-      { id: 'clothes', label: `Clothes (${catalog?.clothes?.length || 0})` },
-      { id: 'accessory', label: `Accessories (${catalog?.accessory?.length || 0})` },
-      { id: 'crews', label: `Crews (${catalog?.crews?.length || 0})` },
-    ]
-    const itemsGrid = el('div', { className: 't3bc-ns-chip-grid' })
-
-    if (this.wardrobeSlot === 'crews') {
-      for (const crew of catalog?.crews || []) {
-        itemsGrid.appendChild(
-          el('button', {
-            type: 'button',
-            className: `t3bc-ns-chip${cfg.crew === crew.id ? ' is-active' : ''}`,
-            text: crew.name,
-            onClick: () =>
-              this.commitConfig(
-                c => {
-                  c.crew = crew.id
-                  c.him = { ...crew.him }
-                  c.minis = crew.minis.map(m => ({ ...m }))
-                },
-                { immediate: true },
-              ),
-          }),
-        )
-      }
-    } else {
-      const slot = this.wardrobeSlot
-      itemsGrid.appendChild(
-        el('button', {
-          type: 'button',
-          className: `t3bc-ns-chip${!cfg.him?.[slot] ? ' is-active' : ''}`,
-          text: 'None',
-          onClick: () => this.commitConfig(c => { delete c.him[slot]; c.crew = '' }, { immediate: true }),
-        }),
-      )
-      for (const item of catalog?.[slot] || []) {
-        itemsGrid.appendChild(
-          el('button', {
-            type: 'button',
-            className: `t3bc-ns-chip${cfg.him?.[slot] === item.id ? ' is-active' : ''}`,
-            text: item.name,
-            onClick: () =>
-              this.commitConfig(
-                c => {
-                  c.him[slot] = item.id
-                  c.crew = ''
-                },
-                { immediate: true },
-              ),
-          }),
-        )
-      }
-    }
-
-    wrap.appendChild(
-      section('Wardrobe', [
-        this.renderSegment(slots, this.wardrobeSlot, id => {
-          this.wardrobeSlot = id
-          this.renderPanel()
-        }),
-        itemsGrid,
-      ]),
-    )
-
-    // Placement, Size, Sprite FX, Computer Style
-    wrap.appendChild(
-      section('Placement and desk', [
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Composer position' }),
-          this.renderSegment(
-            [
-              { id: 'right', label: 'Right' },
-              { id: 'center', label: 'Center' },
-              { id: 'left', label: 'Left' },
-            ],
-            cfg.position || 'right',
-            v => this.commitConfig(c => { c.position = v }, { immediate: true }),
-          ),
-        ]),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: `Scale: ${cfg.size || 100}%` }),
-          el('input', {
-            type: 'range',
-            min: '60',
-            max: '160',
-            step: '5',
-            value: String(cfg.size || 100),
-            onInput: e => this.commitConfig(c => { c.size = Number(e.target.value) }, { rerender: false }),
-            onChange: e => this.commitConfig(c => { c.size = Number(e.target.value) }, { immediate: true }),
-          }),
-        ]),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Sprite color FX' }),
-          this.renderSegment(
-            [
-              { id: 'none', label: 'Natural' },
-              { id: 'blue-team', label: 'Blue Team' },
-              { id: 'red-team', label: 'Red Team' },
-              { id: 'hacked', label: 'Hacked Glitch' },
-            ],
-            cfg.fx || 'none',
-            v => this.commitConfig(c => { c.fx = v }, { immediate: true }),
-          ),
-        ]),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Desk / Computer' }),
-          this.renderSegment(
-            (catalog?.computers || []).map(c => ({ id: c.id, label: c.name })),
-            Number(cfg.computer) || 0,
-            v => this.commitConfig(c => { c.computer = v }, { immediate: true }),
-          ),
-        ]),
-      ]),
-    )
-
-    return wrap
-  }
-
-  renderTickerTab(cfg, catalog) {
-    const tk = cfg.ticker || {}
-    const wrap = el('div', { className: 't3bc-ns-stack' })
-
-    wrap.appendChild(
-      section('Status ticker', [
-        this.renderToggleRow(
-          'Enable status ticker',
-          'Shows Claude-style live status quips and token usage on all T3 Code themes.',
-          tk.enabled !== false,
-          v => this.commitConfig(c => { c.ticker.enabled = v }, { immediate: true }),
-        ),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Placement' }),
-          this.renderSegment(
-            [
-              { id: 'top-left', label: 'Top left' },
-              { id: 'below-bar', label: 'Below composer' },
-              { id: 'floating-hud', label: 'Floating' },
-              { id: 'hidden', label: 'Hidden' },
-            ],
-            tk.placement === 'bottom-bar' ? 'below-bar' : tk.placement || 'top-left',
-            v => this.commitConfig(c => { c.ticker.placement = v }, { immediate: true }),
-          ),
-        ]),
-        this.renderToggleRow(
-          'Show live tokens in / out',
-          'Displays ↓ in · ↑ out token counts (or context used / max when providers omit split counts).',
-          tk.showTokens !== false,
-          v => this.commitConfig(c => { c.ticker.showTokens = v }, { immediate: true }),
-        ),
-        this.renderToggleRow(
-          'Show elapsed turn timer',
-          'Displays a live ticking duration clock while an agent turn is active.',
-          tk.showElapsed !== false,
-          v => this.commitConfig(c => { c.ticker.showElapsed = v }, { immediate: true }),
-        ),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: `Quip rotation speed: ${Number(tk.rotateSec ?? 4.5).toFixed(1)}s` }),
-          el('input', {
-            type: 'range',
-            min: '1.5',
-            max: '15',
-            step: '0.5',
-            value: String(tk.rotateSec ?? 4.5),
-            onChange: e => this.commitConfig(c => { c.ticker.rotateSec = Number(e.target.value) }, { immediate: true }),
-          }),
-        ]),
-      ]),
-    )
-
-    // Custom quips editor + "Exclude default quips" checkbox
-    const input = el('input', {
-      type: 'text',
-      className: 't3bc-ns-input',
-      placeholder: 'Add a custom quip (e.g. "Megacooking...", "Pwn-compiling...")',
-    })
-    const addEntry = () => {
-      const val = input.value.trim()
-      if (!val) return
-      input.value = ''
-      this.commitConfig(
-        c => {
-          if (!c.ticker.customQuips.includes(val)) c.ticker.customQuips.unshift(val)
-        },
-        { immediate: true },
-      )
-    }
-    input.addEventListener('keydown', e => {
-      if (e.key === 'Enter') {
-        e.preventDefault()
-        addEntry()
-      }
-    })
-
-    const customChips = el('div', { className: 't3bc-ns-quip-list' })
-    if ((tk.customQuips || []).length === 0) {
-      customChips.appendChild(el('span', { className: 't3bc-ns-row-desc', text: 'No custom quips added yet. Using built-in defaults.' }))
-    } else {
-      for (const q of tk.customQuips) {
-        customChips.appendChild(
-          el('span', { className: 't3bc-ns-quip-pill' }, [
-            el('span', { text: q }),
-            el('button', {
-              type: 'button',
-              className: 't3bc-ns-quip-del',
-              text: '×',
-              title: 'Remove quip',
-              onClick: () =>
-                this.commitConfig(
-                  c => {
-                    c.ticker.customQuips = c.ticker.customQuips.filter(item => item !== q)
-                  },
-                  { immediate: true },
-                ),
-            }),
-          ]),
-        )
-      }
-    }
-
-    wrap.appendChild(
-      section('Custom quips', [
-        el('div', { className: 't3bc-ns-input-row' }, [
-          input,
-          el('button', { type: 'button', className: 't3bc-ns-btn is-primary', text: 'Add', onClick: addEntry }),
-        ]),
-        customChips,
-        this.renderToggleRow(
-          'Exclude default quips',
-          `Only cycle through your custom entries above (hides the ${catalog?.defaultQuips?.length || 32} built-in Claude-style quips).`,
-          Boolean(tk.excludeDefaults),
-          v => this.commitConfig(c => { c.ticker.excludeDefaults = v }, { immediate: true }),
-        ),
-      ]),
-    )
-
-    return wrap
-  }
-
-  renderHyperspaceTab(cfg) {
-    const hyp = cfg.hyperspace || {}
-    const state = this.getState() || {}
-    const wrap = el('div', { className: 't3bc-ns-stack' })
-
-    wrap.appendChild(
-      section('Hyperspace', [
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Look' }),
-          this.renderSegment(
-            [
-              { id: 'backdrop-rail', label: 'Backdrop and rail' },
-              { id: 'stage', label: 'Stage' },
-              { id: 'ribbon', label: 'Ribbon' },
-              { id: 'off', label: 'Off' },
-            ],
-            hyp.style || 'backdrop-rail',
-            v => this.commitConfig(c => { c.hyperspace.style = v }, { immediate: true }),
-          ),
-        ]),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'When it appears' }),
-          this.renderSegment(
-            [
-              { id: 'ultracode-workflow', label: 'Ultracode and workflows' },
-              { id: 'auto', label: 'Any 2+ agents too' },
-              { id: 'always', label: 'Always' },
-            ],
-            hyp.trigger,
-            v => this.commitConfig(c => { c.hyperspace.trigger = v }, { immediate: true }),
-          ),
-        ]),
-        this.renderToggleRow(
-          'Show live agent-to-agent interaction beams',
-          'Draws glowing neon arcs and flying data packets between collaborating agents.',
-          hyp.showInteractions !== false,
-          v => this.commitConfig(c => { c.hyperspace.showInteractions = v }, { immediate: true }),
-        ),
-        this.renderToggleRow(
-          'Preview',
-          'Simulates a 5-agent Ultracode hyperspace workflow on your active chat so you can preview styles immediately.',
-          Boolean(hyp.previewMode),
-          v => {
-            this.commitConfig(c => { c.hyperspace.previewMode = v }, { immediate: true })
-            if (v && this.sound) this.sound.play('hyperspace', this.getConfig())
-          },
-        ),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: `Hyperspace glow opacity: ${Math.round((hyp.opacity ?? 0.72) * 100)}%` }),
-          el('input', {
-            type: 'range',
-            min: '0.2',
-            max: '1',
-            step: '0.05',
-            value: String(hyp.opacity ?? 0.72),
-            onChange: e => this.commitConfig(c => { c.hyperspace.opacity = Number(e.target.value) }, { immediate: true }),
-          }),
-        ]),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: `Warp starfield speed: ${Number(hyp.warpSpeed ?? 1).toFixed(1)}x` }),
-          el('input', {
-            type: 'range',
-            min: '0.4',
-            max: '2.5',
-            step: '0.1',
-            value: String(hyp.warpSpeed ?? 1),
-            onChange: e => this.commitConfig(c => { c.hyperspace.warpSpeed = Number(e.target.value) }, { immediate: true }),
-          }),
-        ]),
-      ]),
-    )
-
-    // Subagent Swarm Management
-    wrap.appendChild(
-      section(`Subagents (${state.activeSubagentCount || 0} active in this thread)`, [
-        this.renderToggleRow(
-          'Show helper mini Clawds',
-          'Spawn animated helper minis next to Clawd for active subagents.',
-          cfg.showMinis !== false,
-          v => this.commitConfig(c => { c.showMinis = v }, { immediate: true }),
-        ),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Max visible minis before overflow' }),
-          this.renderSegment(
-            [1, 2, 3, 4].map(n => ({ id: n, label: `${n} mini${n > 1 ? 's' : ''}` })),
-            Number(cfg.maxMinis) || 4,
-            v => this.commitConfig(c => { c.maxMinis = v }, { immediate: true }),
-          ),
-        ]),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'When there are more agents than minis' }),
-          this.renderSegment(
-            [
-              { id: 'swarm', label: 'Swarm' },
-              { id: 'compact', label: 'Compact' },
-              { id: 'badge', label: 'Badge only' },
-            ],
-            cfg.overflowMode || 'swarm',
-            v => this.commitConfig(c => { c.overflowMode = v }, { immediate: true }),
-          ),
-        ]),
-      ]),
-    )
-
-    return wrap
-  }
-
-  renderEffectsTab(cfg, catalog) {
-    const fx = cfg.effects || {}
-    const wrap = el('div', { className: 't3bc-ns-stack' })
-
-    wrap.appendChild(
-      section('Animations', [
-        this.renderToggleRow(
-          'Show Busy Clawd',
-          'Turns Clawd, the ticker and all effects on or off.',
-          fx.enabled !== false,
-          v => this.commitConfig(c => { c.effects.enabled = v }, { immediate: true }),
-        ),
-        this.renderToggleRow(
-          'Flying paper planes & data packets',
-          'Clawd throws pixel-art paper planes that land on helper minis laptops when delegating or messaging.',
-          fx.paperPlanes !== false,
-          v => this.commitConfig(c => { c.effects.paperPlanes = v }, { immediate: true }),
-        ),
-        this.renderToggleRow(
-          'Full idle life, silly thinking & arrival portals',
-          'Rotates all 27 upstream idle antics, 6 silly thinking animations, and 9 arrival entrances.',
-          fx.idleLife !== false,
-          v => this.commitConfig(c => { c.effects.idleLife = v }, { immediate: true }),
-        ),
-        this.renderToggleRow(
-          'Interactive clickable Clawd & hover status card',
-          'Click Clawd to pet for pixel heart/cheer reactions; hover to inspect live tokens and active subagents.',
-          fx.interactive !== false,
-          v => this.commitConfig(c => { c.effects.interactive = v }, { immediate: true }),
-        ),
-        this.renderToggleRow(
-          'Turn-complete pixel confetti & fireworks',
-          'Celebrates finished runs and workflows with confetti bursts and Clawd cheer animations.',
-          fx.celebrations !== false,
-          v => this.commitConfig(c => { c.effects.celebrations = v }, { immediate: true }),
-        ),
-        this.renderToggleRow(
-          'Live intensity scaling & typing sparks',
-          'Typing sparks, animation cadence, and hyperspace warp speed scale with active tools and subagents.',
-          fx.intensityScaling !== false,
-          v => this.commitConfig(c => { c.effects.intensityScaling = v }, { immediate: true }),
-        ),
-      ]),
-    )
-
-    // Matrix Digital Rain
-    wrap.appendChild(
-      section('Matrix rain', [
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'When it appears' }),
-          this.renderSegment(
-            [
-              { id: 'auto', label: 'Matrix theme only' },
-              { id: 'on', label: 'Always' },
-              { id: 'off', label: 'Off' },
-            ],
-            fx.matrixRain || 'auto',
-            v => this.commitConfig(c => { c.effects.matrixRain = v }, { immediate: true }),
-          ),
-        ]),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: `Digital rain opacity: ${Math.round((fx.matrixRainOpacity ?? 0.24) * 100)}%` }),
-          el('input', {
-            type: 'range',
-            min: '0.06',
-            max: '0.6',
-            step: '0.02',
-            value: String(fx.matrixRainOpacity ?? 0.24),
-            onChange: e => this.commitConfig(c => { c.effects.matrixRainOpacity = Number(e.target.value) }, { immediate: true }),
-          }),
-        ]),
-      ]),
-    )
-
-    // Optional Retro Sound Cues
-    wrap.appendChild(
-      section('Sounds', [
-        this.renderToggleRow(
-          'Enable soft chiptune sound cues',
-          'Off by default. Plays gentle Web Audio retro blips on turn completion, subagent spawns, and petting.',
-          Boolean(fx.sound),
-          v => this.commitConfig(c => { c.effects.sound = v }, { immediate: true }),
-        ),
-        el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: `Volume: ${Math.round((fx.soundVolume ?? 0.25) * 100)}%` }),
-          el('input', {
-            type: 'range',
-            min: '0.05',
-            max: '1',
-            step: '0.05',
-            value: String(fx.soundVolume ?? 0.25),
-            onChange: e => this.commitConfig(c => { c.effects.soundVolume = Number(e.target.value) }, { immediate: true }),
-          }),
-        ]),
-        el('div', { className: 't3bc-ns-btn-row' }, [
-          el('button', {
-            type: 'button',
-            className: 't3bc-ns-btn',
-            text: 'Test done chime',
-            onClick: () => this.sound?.playForced('done', Number(fx.soundVolume ?? 0.25)),
-          }),
-          el('button', {
-            type: 'button',
-            className: 't3bc-ns-btn',
-            text: 'Test spawn blip',
-            onClick: () => this.sound?.playForced('spawn', Number(fx.soundVolume ?? 0.25)),
-          }),
-        ]),
-      ]),
-    )
-
-    // Pinned idle override selector
-    const idleSelect = el(
-      'select',
-      {
-        className: 't3bc-ns-select',
-        onChange: e => this.commitConfig(c => { c.idle = e.target.value }, { immediate: true }),
-      },
-      [
-        el('option', { value: 'default', text: 'Auto-rotate all 27 idles (Recommended)' }),
-        el('option', { value: 'stand', text: 'Stand still & blink only' }),
-        ...(catalog?.idles || []).map(item => el('option', { value: item.id, text: `Pin: ${item.name}` })),
-      ],
-    )
-    idleSelect.value = cfg.idle || 'default'
-
-    wrap.appendChild(
-      section('Idle animation', [
-        el('div', {}, [idleSelect]),
-      ]),
-    )
-
-    return wrap
-  }
-
-  renderPluginTab() {
-    const st = this.pluginStatus
-    const wrap = el('div', { className: 't3bc-ns-stack' })
-
-    wrap.appendChild(
-      section('Startup plugin', [
-        el('div', {
-          className: 't3bc-ns-row-desc',
-          text: 'Loaded via a user-level NODE_OPTIONS launcher shim. Never modifies app.asar or system packages, scrubs NODE_OPTIONS before T3 Code spawns child shells, and survives every T3 Code update.',
-        }),
-        el('div', { className: 't3bc-ns-kv' }, [
-          el('div', { text: `Hook status: ${st ? (st.installed ? 'Installed & Active' : 'Not Installed (running via bridge/launch)') : 'Checking...'}` }),
-          el('div', { text: `Local bridge: ${this.bridgeUrl}` }),
-          st?.paths?.wrapperBin ? el('div', { text: `Wrapper: ${st.paths.wrapperBin}` }) : null,
-          st?.paths?.desktopOverride ? el('div', { text: `Desktop entry: ${st.paths.desktopOverride}` }) : null,
-        ]),
-        el('div', { className: 't3bc-ns-btn-row' }, [
-          el('button', {
-            type: 'button',
-            className: 't3bc-ns-btn is-primary',
-            text: st?.installed ? 'Reinstall startup hook' : 'Install startup hook',
-            onClick: async () => {
-              const r = await fetch(`${this.bridgeUrl}/api/plugin-hook`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'install' }),
-              })
-              if (r.ok) {
-                this.showToast('Update-proof startup hook installed!')
-                this.refreshPluginStatus()
-              }
-            },
-          }),
-          el('button', {
-            type: 'button',
-            className: 't3bc-ns-btn is-danger',
-            text: 'Uninstall hook',
-            onClick: async () => {
-              const r = await fetch(`${this.bridgeUrl}/api/plugin-hook`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'uninstall' }),
-              })
-              if (r.ok) {
-                this.showToast('Startup hook removed.')
-                this.refreshPluginStatus()
-              }
-            },
-          }),
-        ]),
-      ]),
-    )
-
-    return wrap
-  }
-
-  renderPanel() {
-    if (!this.panelEl || !this.active) return
-    if (this.previewRaf) {
-      cancelAnimationFrame(this.previewRaf)
-      this.previewRaf = null
-    }
-
-    const cfg = this.getConfig()
-    const catalog = this.getCatalog()
-    const tabs = [
-      { id: 'wardrobe', label: 'Wardrobe' },
-      { id: 'ticker', label: 'Ticker' },
-      { id: 'hyperspace', label: 'Hyperspace' },
-      { id: 'effects', label: 'Animations' },
-      { id: 'plugin', label: 'Plugin' },
-    ]
-
-    const old = this.panelEl.querySelector('.t3bc-ns-scroll')
-    const scrollTop = old?.dataset.subtab === this.subtab ? old.scrollTop : 0
-    this.panelEl.textContent = ''
-    const header = el('div', { className: 't3bc-ns-top' }, [
-      el('div', { className: 't3bc-ns-tabs' }, tabs.map(t =>
-        el('button', {
-          type: 'button',
-          className: `t3bc-ns-tab${this.subtab === t.id ? ' is-active' : ''}`,
-          text: t.label,
-          onClick: () => {
-            this.subtab = t.id
-            this.renderPanel()
-          },
-        }),
-      )),
-      el('div', { className: `t3bc-ns-toast${this.toastMsg ? ' is-show' : ''}`, text: this.toastMsg }),
-    ])
-
-    let body
-    if (this.subtab === 'wardrobe') body = this.renderWardrobeTab(cfg, catalog)
-    else if (this.subtab === 'ticker') body = this.renderTickerTab(cfg, catalog)
-    else if (this.subtab === 'hyperspace') body = this.renderHyperspaceTab(cfg)
-    else if (this.subtab === 'effects') body = this.renderEffectsTab(cfg, catalog)
-    else body = this.renderPluginTab()
-
-    const scroll = el('div', { className: 't3bc-ns-scroll', 'data-subtab': this.subtab }, [el('div', { className: 't3bc-ns-inner' }, [body])])
-    this.panelEl.append(header, scroll)
-    scroll.scrollTop = scrollTop
+    return node
   }
 }

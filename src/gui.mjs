@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_QUIPS, HYPERSPACE_STYLES, HYPERSPACE_TRIGGERS, MATRIX_RAIN_MODES, TICKER_PLACEMENTS, loadConfig, saveConfig } from './config.mjs'
+import { addSprite, loadSprites, removeSprite, watchSprites } from './custom-sprites.mjs'
 import { CYBER_ITEM_META, registerCyberWardrobe } from './cyber-wardrobe.mjs'
 import { renderGuiHtml } from './gui-html.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
@@ -190,12 +191,15 @@ export function configToBuildOptions(cfg) {
   }
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, most = 512_000) {
   return new Promise((resolve, reject) => {
     let raw = ''
     req.on('data', chunk => {
       raw += chunk
-      if (raw.length > 512_000) reject(new Error('Body too large'))
+      if (raw.length > most) {
+        reject(new Error('Body too large'))
+        req.destroy()
+      }
     })
     req.on('end', () => {
       try {
@@ -212,6 +216,20 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
+}
+
+/** A 512 KB picture in base64, with its manifest around it. */
+const SPRITE_BODY = 800_000
+
+/** Every answer is open to any website, so what writes a file asks where it comes from. Browsers always say so when they post. */
+export function mayWrite(origin) {
+  if (origin === undefined || origin === 't3code://app') return true
+  try {
+    const { protocol, hostname } = new URL(origin)
+    return (protocol === 'http:' || protocol === 'https:') && ['127.0.0.1', 'localhost', '[::1]'].includes(hostname)
+  } catch {
+    return false
+  }
 }
 
 function sendJson(res, status, data) {
@@ -243,8 +261,8 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
   const html = renderGuiHtml()
   const sseClients = new Set()
 
-  const broadcastConfig = cfg => {
-    const payload = `event: config\ndata: ${JSON.stringify(cfg)}\n\n`
+  const broadcast = (event, data) => {
+    const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
     for (const client of sseClients) {
       try {
         client.write(payload)
@@ -253,6 +271,9 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
       }
     }
   }
+
+  const broadcastConfig = cfg => broadcast('config', cfg)
+  const spriteWatcher = watchSprites(() => broadcast('sprites', { changed: true }))
 
   const getThumb = key => {
     if (thumbCache.has(key)) return thumbCache.get(key)
@@ -309,6 +330,17 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         sseClients.add(res)
         req.on('close', () => sseClients.delete(res))
         return
+      }
+      if (req.method === 'GET' && url.pathname === '/api/sprites') {
+        return sendJson(res, 200, loadSprites())
+      }
+      if (req.method === 'POST' && (url.pathname === '/api/sprites' || url.pathname === '/api/sprites/delete')) {
+        if (!mayWrite(req.headers.origin)) return sendJson(res, 403, { error: 'Sprites can only be changed from T3 Code or this computer.' })
+        const body = await readJsonBody(req, SPRITE_BODY)
+        const result = url.pathname === '/api/sprites' ? { sprite: addSprite(body) } : { removed: removeSprite(body.id) }
+        spriteWatcher.look()
+        broadcast('sprites', { changed: true })
+        return sendJson(res, 200, { ok: true, ...result })
       }
       if (req.method === 'GET' && url.pathname === '/api/telemetry') {
         const threadId = url.searchParams.get('threadId')
@@ -520,6 +552,7 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         close: () =>
           new Promise(done => {
             watcher.stop()
+            spriteWatcher.close()
             for (const client of sseClients) {
               try {
                 client.end()

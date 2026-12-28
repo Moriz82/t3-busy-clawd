@@ -2,19 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { ACTIONS } from './activity.mjs'
+import { actionLabel, classifyItem, classifyTool } from './classify.mjs'
 import { loadConfig } from './config.mjs'
 import { MAX_MINIS, MINIS_OVERFLOW_MODES } from './sprites.mjs'
 import { patchThemeLiveOverride } from './theme.mjs'
-
-const TOOL_BY_KIND = [
-  [/^web|browser|chrome|search_web|fetch|playwright|puppeteer|preview_/i, 'web'],
-  [/computer[-_]?use|cua[-_]?linux|desktop|mouse|keyboard|click|screenshot/i, 'mouse'],
-  [/subagent|delegate_task|swarm|workflow|agent|task/i, 'team'],
-  [/send_message|reply|comment|notify/i, 'reply'],
-  [/bash|shell|powershell|terminal|run_command|exec|monitor/i, 'command'],
-  [/edit|write|create|patch|replace|format|notebook/i, 'code'],
-  [/read|grep|glob|find|list|search|view|inspect|status|ls|cat|lsp|skill/i, 'read'],
-]
 
 export const ACTIVE_SUBAGENT_STATUSES = ['pending', 'running', 'waiting']
 
@@ -22,12 +14,7 @@ export const ACTIVE_SUBAGENT_STATUSES = ['pending', 'running', 'waiting']
  * Classify a dynamic tool name into one of Busy Clawd's scene ids.
  */
 export function classifyToolName(toolName) {
-  if (!toolName || typeof toolName !== 'string') return 'command'
-  const cleaned = toolName.replace(/^mcp__[^_]+__/, '')
-  for (const [pattern, scene] of TOOL_BY_KIND) {
-    if (pattern.test(cleaned) || pattern.test(toolName)) return scene
-  }
-  return 'command'
+  return ACTIONS[classifyTool(toolName).action].scene
 }
 
 /**
@@ -35,43 +22,142 @@ export function classifyToolName(toolName) {
  */
 export function mapTurnItemToScene(item) {
   if (!item) return 'think'
-  if (item.status === 'failed' || item.type === 'error') return 'stuck'
-  switch (item.type) {
-    case 'approval_request':
-    case 'user_input_request':
-    case 'secret_request':
-    case 'link_request':
-    case 'handoff_request':
-      return 'shielded'
-    case 'compaction':
-      return 'compact'
-    case 'command_execution':
-      return 'command'
-    case 'file_change':
-      return 'code'
-    case 'file_search':
-      return 'read'
-    case 'web_search':
-      return 'web'
-    case 'reasoning':
-      return 'think'
-    case 'subagent':
-      return 'team'
-    case 'proposed_plan':
-      return 'plan'
-    case 'assistant_message':
-      return 'reply'
-    case 'dynamic_tool': {
-      let toolName = ''
-      try {
-        const payload = JSON.parse(item.payload_json || '{}')
-        toolName = payload.toolName || payload.name || payload.tool || ''
-      } catch {}
-      return classifyToolName(toolName)
-    }
-    default:
-      return 'think'
+  if (item.status === 'failed') return ACTIONS.error.scene
+  const payload = JSON.parse(item.payload_json || '{}')
+  return ACTIONS[classifyItem({ ...payload, type: item.type })?.action ?? 'think'].scene
+}
+
+/** Most tool calls are shorter than one poll, so a finished one stays on show this long. */
+const HOLD_MS = 2000
+/** A lead whose newest step is still an agent it started this long ago is blocked on that agent, not thinking. */
+const BLOCKED_ON_AGENT_MS = 10_000
+const EVENT_WINDOW_MS = 15_000
+const RECENT_ITEMS = 40
+/** Only on show while they are open: once settled they are history, not an action. */
+const OPEN_ONLY = new Set(['approval_request', 'link_request', 'handoff_request', 'user_input_request', 'secret_request', 'checkpoint'])
+const REQUEST_ACTIONS = { user_input: 'question', 'mcp-elicitation': 'question' }
+
+function readItem(db, row) {
+  const payload = db
+    .prepare(
+      `SELECT json_extract(payload_json, '$.toolName') AS toolName,
+              CASE WHEN json_type(payload_json, '$.input') = 'object' THEN NULL ELSE json_extract(payload_json, '$.input') END AS command,
+              CASE WHEN json_type(payload_json, '$.input') = 'object' THEN json_extract(payload_json, '$.input') END AS input,
+              json_extract(payload_json, '$.fileName') AS fileName,
+              json_extract(payload_json, '$.operation') AS operation,
+              json_extract(payload_json, '$.startedAt') AS startedAt,
+              json_extract(payload_json, '$.completedAt') AS completedAt
+       FROM orchestration_v2_projection_turn_items WHERE turn_item_id = ?`,
+    )
+    .get(row.turn_item_id)
+  return { ...row, ...payload, input: payload.input ? JSON.parse(payload.input) : payload.command }
+}
+
+/**
+ * What the agent behind these items is doing at nowMs: its newest step that is running or only just finished.
+ * rows = the newest items first, without payloads. Payloads can be megabytes, so only candidates are read.
+ */
+function currentStep(db, rows, nowMs) {
+  for (const row of rows) {
+    const open = ACTIVE_SUBAGENT_STATUSES.includes(row.status)
+    if (!open && (OPEN_ONLY.has(row.type) || nowMs - Date.parse(row.updated_at) > HOLD_MS)) continue
+    if (!classifyItem(row)) continue
+    const item = readItem(db, row)
+    // Starting an agent and changing the list are moments, though both items stay open long after.
+    const momentAt = row.type === 'subagent' ? item.startedAt : row.type === 'todo_list' ? row.updated_at : open ? null : item.completedAt
+    if (momentAt && nowMs - Date.parse(momentAt) > HOLD_MS) continue
+    const { action, detail } = row.status === 'failed' ? { action: 'error', detail: null } : classifyItem(item)
+    return { action, actionDetail: detail, actionId: row.turn_item_id }
   }
+  return null
+}
+
+/** What an agent is doing between steps. */
+function betweenSteps(db, rows, { run, hasAgents, nowMs }) {
+  const last = rows.find(r => r.type === 'reasoning' || classifyItem(r))
+  const blocked =
+    hasAgents &&
+    (run?.status === 'waiting' ||
+      (last?.type === 'subagent' &&
+        ACTIVE_SUBAGENT_STATUSES.includes(last.status) &&
+        nowMs - Date.parse(readItem(db, last).startedAt) > BLOCKED_ON_AGENT_MS))
+  const action = blocked ? 'wait' : 'think'
+  return { action, actionDetail: null, actionId: `${action}:${last?.turn_item_id ?? run?.run_id ?? ''}` }
+}
+
+function recentRunItems(db, runId) {
+  return db
+    .prepare(
+      `SELECT turn_item_id, type, status, updated_at FROM orchestration_v2_projection_turn_items
+       WHERE run_id = ? ORDER BY ordinal DESC LIMIT ${RECENT_ITEMS}`,
+    )
+    .all(runId)
+}
+
+/** Items of the run that are still open but too far back to be among the recent ones, like a long build. */
+function openRunItems(db, threadId, runId) {
+  return db
+    .prepare(
+      `SELECT turn_item_id, type, status, updated_at FROM orchestration_v2_projection_turn_items
+       WHERE thread_id = ? AND run_id = ? AND status IN ('pending', 'running', 'waiting') ORDER BY ordinal DESC`,
+    )
+    .all(threadId, runId)
+}
+
+function leadStep(db, run, { hasAgents, nowMs }) {
+  const pending = db
+    .prepare(
+      `SELECT runtime_request_id, kind FROM orchestration_v2_projection_runtime_requests
+       WHERE thread_id = ? AND status = 'pending' LIMIT 1`,
+    )
+    .get(run.thread_id)
+  const rows = recentRunItems(db, run.run_id)
+  if (pending) {
+    return { rows, action: REQUEST_ACTIONS[pending.kind] ?? 'approval', actionDetail: null, actionId: pending.runtime_request_id }
+  }
+  const seen = new Set(rows.map(r => r.turn_item_id))
+  const older = openRunItems(db, run.thread_id, run.run_id).filter(r => !seen.has(r.turn_item_id))
+  return { rows, ...(currentStep(db, [...rows, ...older], nowMs) ?? betweenSteps(db, rows, { run, hasAgents, nowMs })) }
+}
+
+/** A subagent's own thread need not have runs, so its newest items are read by thread. */
+function childStep(db, childThreadId, { hasAgents, nowMs }) {
+  const rows = db
+    .prepare(
+      `SELECT turn_item_id, type, status, updated_at FROM orchestration_v2_projection_turn_items
+       WHERE thread_id = ? ORDER BY ordinal DESC LIMIT 8`,
+    )
+    .all(childThreadId)
+  return currentStep(db, rows, nowMs) ?? betweenSteps(db, rows, { hasAgents, nowMs })
+}
+
+const targetOf = input => input?.threadId ?? input?.taskId ?? input?.to ?? input?.Recipient ?? input?.target ?? null
+
+/** Real one-shot happenings of the last few seconds. Ids are stable, so each is acted out once. */
+function recentEvents(db, threadId, rows, nowMs) {
+  const cutoff = new Date(nowMs - EVENT_WINDOW_MS).toISOString()
+  const events = []
+  const agents = db
+    .prepare(
+      `SELECT subagent_id, child_thread_id, status, started_at, completed_at
+       FROM orchestration_v2_projection_subagents WHERE thread_id = ? ORDER BY started_at DESC LIMIT 200`,
+    )
+    .all(threadId)
+  for (const a of agents) {
+    if (a.started_at >= cutoff) events.push({ id: `delegate:${a.subagent_id}`, kind: 'delegate', agentId: a.subagent_id, ts: a.started_at })
+    if (a.completed_at >= cutoff && (a.status === 'completed' || a.status === 'failed')) {
+      events.push({ id: `result:${a.subagent_id}`, kind: 'result', agentId: a.subagent_id, ts: a.completed_at })
+    }
+  }
+  for (const row of rows) {
+    if (row.type !== 'dynamic_tool' || row.status !== 'completed' || row.updated_at < cutoff) continue
+    const item = readItem(db, row)
+    if (item.completedAt < cutoff || classifyTool(item.toolName).action !== 'message') continue
+    const target = targetOf(item.input)
+    const agent = target && agents.find(a => a.child_thread_id === target || a.subagent_id === target || a.subagent_id.endsWith(`:${target}`))
+    events.push({ id: `message:${row.turn_item_id}`, kind: 'message', agentId: agent?.subagent_id ?? null, ts: item.completedAt })
+  }
+  return events.sort((a, b) => a.ts.localeCompare(b.ts))
 }
 
 /**
@@ -378,15 +464,23 @@ function extractTokenMetrics(db, threadId) {
   }
   if (!threadId) return out
 
+  const providerThreads = db
+    .prepare(
+      `SELECT provider_thread_id, provider, payload_json
+       FROM orchestration_v2_projection_provider_threads
+       WHERE thread_id = ?
+       ORDER BY updated_at DESC LIMIT 3`,
+    )
+    .all(threadId)
+
   try {
-    const turns = db
-      .prepare(
-        `SELECT status, payload_json
-         FROM orchestration_v2_projection_provider_turns
-         WHERE thread_id = ?
-         ORDER BY ordinal DESC LIMIT 6`,
-      )
-      .all(threadId)
+    const stmtTurns = db.prepare(
+      `SELECT status, payload_json
+       FROM orchestration_v2_projection_provider_turns
+       WHERE provider_thread_id = ? AND thread_id = ?
+       ORDER BY ordinal DESC LIMIT 6`,
+    )
+    const turns = providerThreads.flatMap(p => stmtTurns.all(p.provider_thread_id, threadId))
 
     for (const row of turns) {
       let payload = null
@@ -410,16 +504,7 @@ function extractTokenMetrics(db, threadId) {
   } catch {}
 
   try {
-    const pThreads = db
-      .prepare(
-        `SELECT provider, payload_json
-         FROM orchestration_v2_projection_provider_threads
-         WHERE thread_id = ?
-         ORDER BY updated_at DESC LIMIT 3`,
-      )
-      .all(threadId)
-
-    for (const row of pThreads) {
+    for (const row of providerThreads) {
       if (!out.provider && row.provider) out.provider = row.provider
       let payload = null
       try {
@@ -443,7 +528,7 @@ function extractTokenMetrics(db, threadId) {
   return out
 }
 
-function queryWorkflowsAndInteractions(db, rootThreadId, subSnap, scoped) {
+function queryWorkflowsAndInteractions(db, rootThreadId, subSnap, scoped, events) {
   const workflows = []
   const interactions = []
   const threadIds = new Set([rootThreadId, ...subSnap.activeSubagents.map(s => s.childThreadId)].filter(Boolean))
@@ -497,7 +582,7 @@ function queryWorkflowsAndInteractions(db, rootThreadId, subSnap, scoped) {
             to: s.threadId || s.name,
             kind: 'workflow_step',
             label: s.name,
-            ts: s.startedAt || r.updated_at || new Date().toISOString(),
+            ts: s.startedAt || r.updated_at,
           })
         }
       }
@@ -526,82 +611,54 @@ function queryWorkflowsAndInteractions(db, rootThreadId, subSnap, scoped) {
         to: String(m.address || 'agent'),
         kind: 'mail',
         label: 'mail',
-        ts: new Date().toISOString(),
+        ts: null, // T3 Code does not record when mail was sent
       })
     }
   } catch {}
 
-  // Also synthesize live parent <-> subagent delegation / message edges so Purple Hyperspace
-  // and flying paper planes light up during subagent swarms as well as formal workflows.
-  const activeSubs = subSnap.activeSubagents
-  for (const s of activeSubs.slice(0, 16)) {
-    const parent = s.threadId === rootThreadId ? 'coordinator' : s.threadId
-    interactions.push({
-      id: `sub:${s.id}:${s.status}`,
-      from: parent,
-      to: s.id,
-      kind: s.status === 'waiting' ? 'waiting' : 'delegate',
-      label: s.title.slice(0, 32),
-      ts: s.updatedAt || s.startedAt || new Date().toISOString(),
-    })
+  const titles = new Map(subSnap.activeSubagents.map(s => [s.id, s.title.slice(0, 32)]))
+  for (const { id, kind, agentId, ts } of events) {
+    if (!agentId) continue
+    const [from, to] = kind === 'result' ? [agentId, 'coordinator'] : ['coordinator', agentId]
+    interactions.push({ id, from, to, kind, label: titles.get(agentId) ?? kind, ts })
   }
 
-  // Recent inter-agent messages / tool dispatches on the focal thread
-  if (rootThreadId) {
-    try {
-      const recentTools = db
-        .prepare(
-          `SELECT item_id, type, status, payload_json, updated_at
-           FROM orchestration_v2_projection_turn_items
-           WHERE thread_id = ?
-           ORDER BY ordinal DESC LIMIT 8`,
-        )
-        .all(rootThreadId)
-
-      for (const item of recentTools) {
-        if (item.type !== 'dynamic_tool' && item.type !== 'subagent') continue
-        let toolName = item.type
-        try {
-          const p = JSON.parse(item.payload_json || '{}')
-          toolName = p.toolName || p.name || p.title || item.type
-        } catch {}
-        if (/send_message|delegate|subagent|swarm|workflow/i.test(String(toolName))) {
-          interactions.push({
-            id: `tool:${item.item_id}`,
-            from: 'coordinator',
-            to: activeSubs[0]?.id || 'subagent',
-            kind: /send_message/i.test(String(toolName)) ? 'message' : 'delegate',
-            label: String(toolName).slice(0, 32),
-            ts: item.updated_at || new Date().toISOString(),
-          })
-        }
-      }
-    } catch {}
-  }
-
-  return { workflows, interactions: interactions.slice(0, 24) }
+  return { workflows, interactions: interactions.slice(-24) }
 }
 
 /**
- * Whether the thread's latest run has T3 Code's Ultracode option switched on.
+ * Who works in the thread: its latest run's agent and options, or the thread's own choice before the first run.
  */
-function isUltracodeThread(db, threadId) {
-  const row = db
-    .prepare(
-      `SELECT payload_json FROM orchestration_v2_projection_runs
-       WHERE thread_id = ? AND status <> 'queued' ORDER BY ordinal DESC LIMIT 1`,
-    )
-    .get(threadId)
-  const options = JSON.parse(row?.payload_json || '{}').modelSelection?.options
-  return Array.isArray(options) && options.some(o => o.id === 'ultracode' && o.value === true)
+function threadAgent(db, threadId) {
+  const row =
+    db
+      .prepare(
+        `SELECT json_extract(payload_json, '$.modelSelection') AS selection FROM orchestration_v2_projection_runs
+         WHERE thread_id = ? AND status <> 'queued' ORDER BY ordinal DESC LIMIT 1`,
+      )
+      .get(threadId) ??
+    db
+      .prepare(`SELECT json_extract(payload_json, '$.modelSelection') AS selection FROM orchestration_v2_projection_threads WHERE thread_id = ?`)
+      .get(threadId)
+  const selection = JSON.parse(row?.selection || '{}')
+  const provider = selection.instanceId ?? null
+  const driver = db
+    .prepare(`SELECT driver FROM orchestration_v2_projection_provider_threads WHERE provider_instance_id = ? LIMIT 1`)
+    .get(provider)?.driver
+  return {
+    driver: driver ?? null,
+    provider,
+    model: selection.model ?? null,
+    ultracode: Array.isArray(selection.options) && selection.options.some(o => o.id === 'ultracode' && o.value === true),
+  }
 }
 
 /**
  * Fast indexed (<5ms) telemetry snapshot powering the live Electron plugin:
- * scene, tool label, tokens in/out + context usage, active subagents, workflows, and agent interactions.
+ * the current action, tokens in/out + context usage, active subagents, workflows, and one-shot events.
  * With a threadId, everything describes that thread only ('' = no thread on screen). Without one, it follows the newest run.
  */
-export function queryLiveTelemetry(db, { threadId = null, userdataDir = null } = {}) {
+export function queryLiveTelemetry(db, { threadId = null, userdataDir = null, nowMs = Date.now() } = {}) {
   const activeRuns = db
     .prepare(
       `SELECT run_id, thread_id, provider, status, requested_at
@@ -632,88 +689,36 @@ export function queryLiveTelemetry(db, { threadId = null, userdataDir = null } =
   const subSnap = querySubagentsSnapshot(db, { recentThreadLimit: 24, includeRecent: false, rootThreadId: threadId })
   const effectiveSubCount = subSnap.activeCount
 
-  let scene = 'idle'
-  let toolLabel = 'Standing by'
-  let working = false
+  let step = { action: 'idle', actionDetail: null, actionId: null }
+  let events = []
   let startedAt = activeRun?.requested_at || null
-
   if (focalThreadId) {
-    const pendingReqs =
-      db
-        .prepare(
-          `SELECT COUNT(*) AS n
-           FROM orchestration_v2_projection_runtime_requests
-           WHERE thread_id = ? AND status = 'pending'`,
-        )
-        .get(focalThreadId)?.n ?? 0
-
-    const liveItem = db
-      .prepare(
-        `SELECT type, status, payload_json, updated_at
-         FROM orchestration_v2_projection_turn_items
-         WHERE thread_id = ? AND status IN ('pending', 'running', 'waiting')
-         ORDER BY ordinal DESC LIMIT 1`,
-      )
-      .get(focalThreadId)
-
-    const lastItem =
-      liveItem ||
-      db
-        .prepare(
-          `SELECT type, status, payload_json, updated_at
-           FROM orchestration_v2_projection_turn_items
-           WHERE thread_id = ?
-           ORDER BY ordinal DESC LIMIT 1`,
-        )
-        .get(focalThreadId)
-
-    if (pendingReqs > 0) {
-      working = true
-      scene = 'shielded'
-      toolLabel = 'Waiting for approval'
-    } else if (activeRun || liveItem) {
-      working = true
-      scene = mapTurnItemToScene(lastItem)
-      if (effectiveSubCount > 4 && (scene === 'think' || scene === 'idle' || scene === 'team')) {
-        scene = 'swarm'
-      } else if (effectiveSubCount > 0 && (scene === 'think' || scene === 'idle')) {
-        scene = 'team'
-      }
-      if (lastItem?.type === 'dynamic_tool') {
-        try {
-          const p = JSON.parse(lastItem.payload_json || '{}')
-          toolLabel = String(p.toolName || p.name || p.tool || 'Running tool').slice(0, 48)
-        } catch {
-          toolLabel = 'Running tool'
-        }
-      } else {
-        const labels = {
-          think: 'Thinking',
-          command: 'Running command',
-          code: 'Editing code',
-          read: 'Reading files',
-          web: 'Searching web',
-          reply: 'Writing reply',
-          mouse: 'Using desktop',
-          team: `Orchestrating ${Math.max(1, effectiveSubCount)} agent${effectiveSubCount === 1 ? '' : 's'}`,
-          swarm: `Swarming ${effectiveSubCount} agents`,
-          compact: 'Compacting context',
-          shielded: 'Waiting for approval',
-          stuck: 'Retrying',
-          plan: 'Drafting plan',
-        }
-        toolLabel = labels[scene] || 'Working'
-      }
+    let rows = []
+    if (activeRun) {
+      ;({ rows, ...step } = leadStep(db, activeRun, { hasAgents: effectiveSubCount > 0, nowMs }))
     } else if (effectiveSubCount > 0) {
-      working = true
-      scene = effectiveSubCount > 4 ? 'swarm' : 'team'
-      toolLabel = `${effectiveSubCount} background subagent${effectiveSubCount === 1 ? '' : 's'}`
-      startedAt = subSnap.activeSubagents[0]?.startedAt || null
+      const newest = subSnap.activeSubagents[0]
+      step = { action: 'wait', actionDetail: null, actionId: `wait:${newest.id}` }
+      startedAt = newest.startedAt
     }
+    events = recentEvents(db, focalThreadId, rows, nowMs)
   }
+  const working = step.action !== 'idle'
+  const toolLabel =
+    step.action === 'wait' && effectiveSubCount > 0
+      ? `Waiting for ${effectiveSubCount} agent${effectiveSubCount === 1 ? '' : 's'}`
+      : actionLabel(step.action, step.actionDetail)
 
+  const activeSubagents = subSnap.activeSubagents.slice(0, 24).map(s => {
+    const child = s.childThreadId
+      ? childStep(db, s.childThreadId, { hasAgents: subSnap.activeSubagents.some(o => o.threadId === s.childThreadId), nowMs })
+      : null
+    return { ...s, action: child?.action ?? 'think', actionDetail: child?.actionDetail ?? null }
+  })
+
+  const { ultracode, ...agent } = threadAgent(db, focalThreadId)
   const tokens = extractTokenMetrics(db, focalThreadId)
-  const { workflows, interactions } = queryWorkflowsAndInteractions(db, focalThreadId, subSnap, scoped)
+  const { workflows, interactions } = queryWorkflowsAndInteractions(db, focalThreadId, subSnap, scoped, events)
 
   // Activity intensity 0..1 used for typing sparks, glow, and hyperspace warp speed scaling
   const rawIntensity =
@@ -730,18 +735,21 @@ export function queryLiveTelemetry(db, { threadId = null, userdataDir = null } =
     timestamp: new Date().toISOString(),
     threadId: focalThreadId,
     working,
-    scene,
+    ...agent,
+    ...step,
+    scene: ACTIONS[step.action].scene,
     toolLabel,
+    events,
     startedAt,
     activeRunCount: nonQueuedRuns.length,
     activeSubagentCount: effectiveSubCount,
     totalActiveSubagents: subSnap.activeCount,
     subagentCounts: subSnap.counts,
-    activeSubagents: subSnap.activeSubagents.slice(0, 24),
+    activeSubagents,
     tokens,
     workflows,
     interactions,
-    ultracode: isUltracodeThread(db, focalThreadId),
+    ultracode,
     activityIntensity,
     activeThemeId,
   }
@@ -756,8 +764,15 @@ export async function readLiveTelemetrySnapshot({ baseDir, threadId = null } = {
       reason: `T3 Code database not found at ${dbPath}`,
       threadId,
       working: false,
+      driver: null,
+      provider: null,
+      model: null,
+      action: 'idle',
+      actionDetail: null,
+      actionId: null,
       scene: 'idle',
       toolLabel: 'Standing by',
+      events: [],
       startedAt: null,
       activeRunCount: 0,
       activeSubagentCount: 0,
@@ -864,24 +879,6 @@ export function createLiveWatcherController({ baseDir } = {}) {
        FROM orchestration_v2_projection_runs
        WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')`,
     )
-    const stmtLiveItem = db.prepare(
-      `SELECT type, status, payload_json
-       FROM orchestration_v2_projection_turn_items
-       WHERE thread_id = ? AND status IN ('pending', 'running', 'waiting')
-       ORDER BY ordinal DESC LIMIT 1`,
-    )
-    const stmtLastItem = db.prepare(
-      `SELECT type, status, payload_json
-       FROM orchestration_v2_projection_turn_items
-       WHERE thread_id = ?
-       ORDER BY ordinal DESC LIMIT 1`,
-    )
-    const stmtPendingReqs = db.prepare(
-      `SELECT COUNT(*) AS n
-       FROM orchestration_v2_projection_runtime_requests
-       WHERE thread_id = ? AND status = 'pending'`,
-    )
-
     let wasActive = false
     let celebrateUntil = 0
     let lastActiveAt = Date.now()
@@ -959,30 +956,18 @@ export function createLiveWatcherController({ baseDir } = {}) {
         wasActive = true
         lastActiveAt = now
 
-        const pendingReqs = stmtPendingReqs.get(top.thread_id)?.n ?? 0
         let activeSubs = 0
+        let scene = 'think'
         try {
           activeSubs = countActiveSubagentsForThread(db, top.thread_id)
+          scene = ACTIONS[leadStep(db, top, { hasAgents: activeSubs > 0, nowMs: now }).action].scene
         } catch {}
-
-        if (pendingReqs > 0) {
-          applyLive('shielded', activeSubs)
-          return
-        }
-
-        const liveItem = stmtLiveItem.get(top.thread_id)
-        const latestItem = liveItem || stmtLastItem.get(top.thread_id)
-        let scene = mapTurnItemToScene(latestItem)
         const display = computeSubagentDisplay({
           activeCount: activeSubs,
           maxMinis: effectiveMaxMinis,
           overflowMode: effectiveOverflow,
         })
-        if (display.useSwarmScreen && (scene === 'think' || scene === 'idle' || scene === 'team')) {
-          scene = 'swarm'
-        } else if (activeSubs > 0 && (scene === 'think' || scene === 'idle')) {
-          scene = 'team'
-        }
+        if (display.useSwarmScreen && scene === 'team') scene = 'swarm'
         applyLive(scene, activeSubs)
         return
       }

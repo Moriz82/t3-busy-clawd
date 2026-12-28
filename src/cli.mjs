@@ -2,6 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { contactSheet } from './avatars/contact-sheet.mjs'
+import { listAvatars, setCustomAvatars } from './avatars/index.js'
+import { decodePng } from './avatars/png-decode.mjs'
+import { starterSheet } from './avatars/starter-sheet.mjs'
+import { createStarter, loadSprites } from './custom-sprites.mjs'
 import { startGuiServer } from './gui.mjs'
 import { prepareHotloadFrontend } from './hotload-frontend.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
@@ -30,6 +35,8 @@ COMMANDS
   build             Generate a standalone T3 Code theme JSON file
   wardrobe          List all available presets, crews, hats, clothes, accessories, idles, and FX
   preview           Generate a self-contained HTML preview page
+  sprite            Make your own character: new <id> [--sheet], check [id], list, preview <id> [--out file.png]
+                    (docs/SPRITES.md shows how, in two minutes)
   subagents         Inspect currently tracked active & recent subagents from local statev2.sqlite
   watch             Run optional live companion watcher (reads local statev2.sqlite for exact tool,
                     exact subagent count + swarm overflow badge, turn-complete celebration, and sleep)
@@ -77,13 +84,14 @@ EXAMPLES
   t3-busy-clawd install --crew blueTeam
   t3-busy-clawd install --hat glitchHood --clothes matrixCoat --accessory hackedMask
   t3-busy-clawd build --base ./t3-clawd.json --out ./t3-clawd-with-busy-clawd.json
+  t3-busy-clawd sprite new my-cat
   t3-busy-clawd watch --id red-team
 `
 
 function parseArgs(argv) {
   const args = []
   const opts = {}
-  const boolFlags = new Set(['help', 'no-minis', 'no-usage', 'quiet', 'json', 'no-activate', 'no-open', 'color-only'])
+  const boolFlags = new Set(['help', 'no-minis', 'no-usage', 'quiet', 'json', 'no-activate', 'no-open', 'color-only', 'sheet'])
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]
     if (!token.startsWith('--')) {
@@ -200,8 +208,51 @@ function printWardrobe(asJson) {
   console.log('  ' + data.bases.join(', ') + ' (or any theme .json path)')
 }
 
+async function runSprite([what, id], opts) {
+  if (what === 'new') {
+    if (!id) throw new Error('Give it a name: t3-busy-clawd sprite new my-cat')
+    const dir = createStarter(id, { isSheet: Boolean(opts.sheet), picture: opts.sheet ? starterSheet() : null })
+    console.log(`Made ${dir}`)
+    console.log(opts.sheet ? 'Change sheet.png in any pixel editor. sprite.json says how it is cut up.' : 'Open sprite.json in a text editor and change the colors or the picture.')
+    console.log(`Look at it   : t3-busy-clawd sprite preview ${id}`)
+    console.log('Use it       : T3 Code -> Settings -> Busy Clawd, and pick it as an avatar. Saved changes show at once.')
+    return
+  }
+  const { dir, sprites, problems } = loadSprites()
+  if (what === 'list') {
+    if (opts.json) return console.log(JSON.stringify({ dir, sprites: sprites.map(({ id, name, type, about }) => ({ id, name, type, about })), problems }, null, 2))
+    console.log(`Your sprites, in ${dir}:`)
+    for (const one of sprites) console.log(`  ${one.id}  ${one.name} (${one.type})${one.about ? ` - ${one.about}` : ''}`)
+    for (const one of problems) console.log(`  ${one.id}  has a problem: ${one.message}`)
+    if (sprites.length + problems.length === 0) console.log('  None yet. Make one with: t3-busy-clawd sprite new my-cat')
+    console.log(`Built in: ${listAvatars().map(one => one.id).join(', ')}`)
+    return
+  }
+  if (what === 'check') {
+    const isIt = one => id === undefined || one.id === id
+    const [good, bad] = [sprites.filter(isIt), problems.filter(isIt)]
+    if (good.length + bad.length === 0) throw new Error(id ? `There is no sprite "${id}" in ${dir}.` : `There are no sprites in ${dir}.`)
+    for (const one of good) console.log(`${one.id}: fine`)
+    for (const one of bad) console.log(`${one.id}: ${one.message}`)
+    if (bad.length > 0) process.exitCode = 1
+    return
+  }
+  if (what === 'preview') {
+    const bad = problems.find(one => one.id === id)
+    if (bad) throw new Error(`${id}: ${bad.message}`)
+    await setCustomAvatars(sprites, async png => decodePng(Buffer.from(png, 'base64')))
+    const avatar = listAvatars().find(one => one.id === id)
+    if (!avatar) throw new Error(id ? `There is no sprite "${id}". See them all with: t3-busy-clawd sprite list` : 'Say which one: t3-busy-clawd sprite preview my-cat')
+    const outPath = resolve(opts.out ?? `${id}-preview.png`)
+    writeFileSync(outPath, contactSheet([avatar], { scale: 3 }))
+    console.log(`Wrote ${outPath}`)
+    return
+  }
+  throw new Error('Use one of: sprite new <id> [--sheet], sprite check [id], sprite list, sprite preview <id>')
+}
+
 export async function runCli(argv = process.argv.slice(2)) {
-  const { command, opts } = parseArgs(argv)
+  const { command, rest, opts } = parseArgs(argv)
   if (!command || command === 'help' || opts.help) {
     console.log(HELP)
     return
@@ -292,6 +343,8 @@ export async function runCli(argv = process.argv.slice(2)) {
     console.log(`Launched T3 Code (pid=${res.pid}) with Busy Clawd plugin hook attached.`)
     return
   }
+
+  if (command === 'sprite') return runSprite(rest, opts)
 
   if (command === 'wardrobe') {
     printWardrobe(Boolean(opts.json))

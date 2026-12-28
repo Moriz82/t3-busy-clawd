@@ -403,12 +403,12 @@ test('prepareHotloadFrontend stages T3 client assets + same-origin Busy Clawd sc
 function telemetryDb() {
   const db = new DatabaseSync(':memory:')
   db.exec(`
-    CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, title TEXT, deleted_at TEXT, archived_at TEXT, updated_at TEXT);
+    CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, title TEXT, deleted_at TEXT, archived_at TEXT, updated_at TEXT, payload_json TEXT);
     CREATE TABLE orchestration_v2_projection_runs (run_id TEXT, thread_id TEXT, provider TEXT, status TEXT, requested_at TEXT, ordinal INTEGER, payload_json TEXT);
-    CREATE TABLE orchestration_v2_projection_runtime_requests (thread_id TEXT, status TEXT);
-    CREATE TABLE orchestration_v2_projection_turn_items (item_id TEXT, thread_id TEXT, ordinal INTEGER, type TEXT, status TEXT, payload_json TEXT, updated_at TEXT);
-    CREATE TABLE orchestration_v2_projection_provider_turns (thread_id TEXT, ordinal INTEGER, status TEXT, payload_json TEXT);
-    CREATE TABLE orchestration_v2_projection_provider_threads (thread_id TEXT, provider TEXT, updated_at TEXT, payload_json TEXT);
+    CREATE TABLE orchestration_v2_projection_runtime_requests (runtime_request_id TEXT, thread_id TEXT, kind TEXT, status TEXT);
+    CREATE TABLE orchestration_v2_projection_turn_items (turn_item_id TEXT, thread_id TEXT, run_id TEXT, ordinal INTEGER, type TEXT, status TEXT, payload_json TEXT, updated_at TEXT);
+    CREATE TABLE orchestration_v2_projection_provider_turns (provider_thread_id TEXT, thread_id TEXT, ordinal INTEGER, status TEXT, payload_json TEXT);
+    CREATE TABLE orchestration_v2_projection_provider_threads (provider_thread_id TEXT, thread_id TEXT, provider TEXT, driver TEXT, provider_instance_id TEXT, updated_at TEXT, payload_json TEXT);
     CREATE TABLE orchestration_v2_projection_subagents (subagent_id TEXT, thread_id TEXT, child_thread_id TEXT, provider TEXT, driver TEXT, origin TEXT, status TEXT, started_at TEXT, completed_at TEXT, updated_at TEXT, payload_json TEXT);
     CREATE TABLE workflow_runs (run_id TEXT, workflow TEXT, title TEXT, status TEXT, detail TEXT, started_at TEXT, updated_at TEXT, ended_at TEXT);
     CREATE TABLE workflow_steps (run_id TEXT, name TEXT, kind TEXT, status TEXT, detail TEXT, thread_id TEXT, said TEXT, started_at TEXT, ended_at TEXT);
@@ -419,11 +419,12 @@ function telemetryDb() {
 
 test('queryLiveTelemetry extracts split input/output tokens, workflows, subagents, and interactions from SQLite', () => {
   const db = telemetryDb()
-  db.prepare(`INSERT INTO orchestration_v2_projection_threads VALUES ('t1','Main Thread',NULL,NULL,'2026-12-28T20:00:00Z')`).run()
+  db.prepare(`INSERT INTO orchestration_v2_projection_threads VALUES ('t1','Main Thread',NULL,NULL,'2026-12-28T20:00:00Z','{}')`).run()
   db.prepare(`INSERT INTO orchestration_v2_projection_runs VALUES ('r1','t1','claude','running','2026-12-28T20:00:00Z',1,'{}')`).run()
-  db.prepare(`INSERT INTO orchestration_v2_projection_turn_items VALUES ('i1','t1',1,'file_change','running','{}','2026-12-28T20:00:01Z')`).run()
+  db.prepare(`INSERT INTO orchestration_v2_projection_turn_items VALUES ('i1','t1','r1',1,'file_change','running','{}','2026-12-28T20:00:01Z')`).run()
+  db.prepare(`INSERT INTO orchestration_v2_projection_provider_threads VALUES ('p1','t1','claude','claudeAgent','claude','2026-12-28T20:00:00Z','{}')`).run()
   db.prepare(
-    `INSERT INTO orchestration_v2_projection_provider_turns VALUES ('t1',1,'completed',?)`,
+    `INSERT INTO orchestration_v2_projection_provider_turns VALUES ('p1','t1',1,'completed',?)`,
   ).run(JSON.stringify({ model: 'claude-opus', tokenUsage: { inputTokens: 84200, outputTokens: 1940, cachedInputTokens: 60000, usedTokens: 86140, maxTokens: 1000000 } }))
   db.prepare(
     `INSERT INTO orchestration_v2_projection_subagents VALUES ('s1','t1','ct1','claude','claude','app_owned','running','2026-12-28T20:00:00Z',NULL,'2026-12-28T20:00:02Z',?)`,
@@ -438,7 +439,7 @@ test('queryLiveTelemetry extracts split input/output tokens, workflows, subagent
     `INSERT INTO workflow_mail VALUES ('m1','ct1','{"ok":true}','{"name":"coordinator"}')`,
   ).run()
 
-  const snap = queryLiveTelemetry(db, { threadId: 't1' })
+  const snap = queryLiveTelemetry(db, { threadId: 't1', nowMs: Date.parse('2026-12-28T20:00:03Z') })
   assert.equal(snap.working, true)
   assert.equal(snap.scene, 'code')
   assert.equal(snap.tokens.inputTokens, 84200)
@@ -521,9 +522,9 @@ test('hyperspace only claims Ultracode when the thread really runs Ultracode', (
   assert.equal(hyperspaceShouldRun({ ...defaults, trigger: 'auto' }, swarm), true)
   assert.equal(hyperspaceShouldRun({ ...defaults, trigger: 'always', style: 'off' }, ultracode), false)
 
-  assert.equal(hyperspaceTitle(swarm), 'SWARM')
-  assert.equal(hyperspaceTitle(ultracode), 'ULTRACODE')
-  assert.equal(hyperspaceTitle({ ...ultracode, workflows: [{}] }), 'WORKFLOW')
+  assert.equal(hyperspaceTitle(swarm), 'Agents at work')
+  assert.equal(hyperspaceTitle(ultracode), 'Ultracode')
+  assert.equal(hyperspaceTitle({ ...ultracode, workflows: [{}] }), 'Workflow')
 })
 
 test('computeSubagentDisplay manages 1-4 minis and >4 swarm/compact/badge overflow cleanly', () => {

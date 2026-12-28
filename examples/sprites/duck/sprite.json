@@ -1,0 +1,15 @@
+{
+  "type": "sheet",
+  "name": "Rubber duck",
+  "about": "Listens to every bug, and types back.",
+  "frameWidth": 16,
+  "frameHeight": 16,
+  "fps": 4,
+  "rows": {
+    "idle": 4,
+    "code": 2,
+    "done": 2,
+    "sleep": 2
+  },
+  "hat": { "idle": [7, 2], "done": [7, 1], "sleep": [7, 5] }
+}
