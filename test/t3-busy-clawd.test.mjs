@@ -16,6 +16,7 @@ import {
   LIVE_MARKER_END,
   LIVE_MARKER_START,
   T3_THEME_CSS_MAX_CHARS,
+  buildColorTheme,
   buildTheme,
   patchThemeLiveOverride,
 } from '../src/theme.mjs'
@@ -294,6 +295,15 @@ test('matrix preset builds pitch-black phosphor theme with classic terracotta Cl
   assert.equal(w.him.hat, undefined)
   assert.equal(w.him.clothes, 'matrixCoat')
   assert.equal(w.him.accessory, 'matrixShades')
+
+  // Pure color theme (zero Clawd sprite CSS inside — plugin renders Clawd independently on any theme)
+  for (const preset of ['matrix', 'blue-team', 'red-team', 'hacked']) {
+    const { theme: colorTheme, stats: cStats } = buildColorTheme({ preset })
+    assert.equal(cStats.colorOnly, true)
+    assert.equal(colorTheme.css?.includes('data:image/png'), false)
+    assert.equal(colorTheme.css?.includes('--t3bc-row'), false)
+    assert.ok((colorTheme.css || '').length < 2000)
+  }
 })
 
 test('config normalization and custom quips resolution respect excludeDefaults and customizable placements', () => {

@@ -255,14 +255,12 @@ export class NativeSettingsController {
     else this.saveTimer = setTimeout(send, 140)
   }
 
-  async applyThemePreset(preset) {
-    this.showToast(`Applying "${preset.name}"...`)
+  async applyColorThemeAndLook(preset) {
     const catalog = this.getCatalog()
     const crewObj = catalog?.crews?.find(c => c.id === preset.crew)
+    // 1. Update Clawd outfit & FX purely in plugin config (never bakes Clawd into a theme)
     this.commitConfig(
       cfg => {
-        cfg.themeId = preset.themeId
-        cfg.name = preset.name
         cfg.base = preset.base
         cfg.crew = preset.crew || ''
         cfg.fx = preset.fx || 'none'
@@ -271,16 +269,19 @@ export class NativeSettingsController {
       },
       { immediate: true, rerender: true },
     )
+    // 2. Optionally switch T3 Code's pure color theme (zero Clawd CSS inside the theme!)
+    const targetThemeId = preset.id === 'default' ? 't3-code' : preset.themeId
+    this.showToast(`Switching T3 color theme to "${targetThemeId}"...`)
     try {
-      const r = await fetch(`${this.bridgeUrl}/api/apply`, {
+      const r = await fetch(`${this.bridgeUrl}/api/activate-theme`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(this.getConfig()),
+        body: JSON.stringify({ themeId: targetThemeId, preset: preset.id }),
       })
-      if (r.ok) this.showToast(`Activated "${preset.name}" in T3 Code!`)
-      else this.showToast('Saved config (theme apply returned an error)')
+      if (r.ok) this.showToast(`Applied "${preset.name.replace(/^Busy Clawd:\s*/i, '')}" color theme + look!`)
+      else this.showToast('Updated Clawd outfit live')
     } catch {
-      this.showToast('Saved live plugin config')
+      this.showToast('Updated Clawd outfit live')
     }
   }
 
@@ -365,28 +366,23 @@ export class NativeSettingsController {
     const previewCanvas = el('canvas', { className: 't3bc-ns-preview-canvas' })
     const previewCard = el('div', { className: 't3bc-ns-card t3bc-ns-preview-card' }, [
       el('div', { className: 't3bc-ns-preview-info' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Live Clawd Preview (Works on All Themes)' }),
+        el('div', { className: 't3bc-ns-card-title', text: 'Live Plugin Renderer (100% Theme-Independent)' }),
         el('div', {
           className: 't3bc-ns-row-desc',
-          text: 'Changes apply instantly to every chat pane regardless of your active T3 Code theme. Click "Save to Pure-CSS Theme" to also bake into your theme file.',
+          text: 'Clawd renders directly via the Busy Clawd plugin on ANY T3 Code theme without modifying or hooking into your active theme. All outfit edits apply live.',
         }),
         el('div', { className: 't3bc-ns-btn-row' }, [
           el('button', {
             type: 'button',
-            className: 't3bc-ns-btn is-primary',
-            text: 'Save to Pure-CSS Theme',
+            className: 't3bc-ns-btn',
+            text: 'Use Stock T3 Code Theme',
             onClick: async () => {
-              this.showToast('Rebuilding & activating theme...')
-              try {
-                const r = await fetch(`${this.bridgeUrl}/api/apply`, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(this.getConfig()),
-                })
-                this.showToast(r.ok ? 'Theme updated in T3 Code!' : 'Apply failed')
-              } catch {
-                this.showToast('Could not reach Busy Clawd bridge')
-              }
+              const r = await fetch(`${this.bridgeUrl}/api/activate-theme`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ themeId: 't3-code' }),
+              })
+              if (r.ok) this.showToast('Switched to stock T3 Code theme (Clawd keeps rendering via plugin!)')
             },
           }),
           el('button', {
@@ -402,11 +398,15 @@ export class NativeSettingsController {
     wrap.appendChild(previewCard)
     this.startPreviewLoop(previewCanvas)
 
-    // Theme Presets (Matrix, Blue Team, Red Team, Hacked, Stock)
+    // Optional Pure Color Themes + Matching Look (zero Clawd CSS baked into themes)
     const presets = catalog?.presets || []
     wrap.appendChild(
       el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'One-Click Theme & Crew Presets' }),
+        el('div', { className: 't3bc-ns-card-title', text: 'Optional T3 Color Themes + Matching Crew (No Theme Hacks)' }),
+        el('div', {
+          className: 't3bc-ns-row-desc',
+          text: 'Switch T3 Code to a pure color palette (Matrix, Blue Team, Red Team, Hacked, or Stock) and dress Clawd to match, or keep any T3 theme you already use.',
+        }),
         el(
           'div',
           { className: 't3bc-ns-preset-grid' },
@@ -416,13 +416,13 @@ export class NativeSettingsController {
               {
                 type: 'button',
                 className: `t3bc-ns-preset${cfg.base === p.base ? ' is-active' : ''}`,
-                onClick: () => this.applyThemePreset(p),
+                onClick: () => this.applyColorThemeAndLook(p),
               },
               [
                 el('span', { className: `t3bc-ns-swatch is-${p.id}` }),
                 el('div', {}, [
-                  el('div', { className: 't3bc-ns-preset-name', text: p.name.replace('Busy Clawd: ', '') }),
-                  el('div', { className: 't3bc-ns-preset-meta', text: p.id === 'matrix' ? 'Terracotta Clawd · Matrix Coat + Shades' : `FX: ${p.fx}` }),
+                  el('div', { className: 't3bc-ns-preset-name', text: p.id === 'default' ? 'Stock T3 Code' : p.name.replace('Busy Clawd: ', '') }),
+                  el('div', { className: 't3bc-ns-preset-meta', text: p.id === 'matrix' ? 'Terracotta Clawd · Matrix Coat + Shades' : `Pure color · FX: ${p.fx}` }),
                 ]),
               ],
             ),

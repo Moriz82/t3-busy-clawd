@@ -376,6 +376,46 @@ export function patchThemeLiveOverride(themeObj, liveOverride, options) {
 }
 
 /**
+ * Build a pure T3 Code color theme JSON (zero Clawd sprite CSS inside).
+ * Used when Busy Clawd is rendered independently by the Electron plugin across ALL themes.
+ */
+export function buildColorTheme(options = {}) {
+  let presetDefaults = {}
+  if (options.preset) {
+    const found = THEME_PRESETS[options.preset]
+    if (!found) {
+      throw new Error(`Unknown preset "${options.preset}". Available: ${Object.keys(THEME_PRESETS).join(', ')}`)
+    }
+    presetDefaults = found
+  }
+  const base = options.base ?? presetDefaults.base ?? 't3-code'
+  const rawName = options.name ?? (presetDefaults.name ? presetDefaults.name.replace(/^Busy Clawd:\s*/i, '') : base)
+  const baseTheme = loadBaseTheme(base)
+  const css = typeof baseTheme.css === 'string' ? baseTheme.css : ''
+
+  const theme = {
+    version: 1,
+    name: String(rawName).slice(0, 48),
+    appearance: baseTheme.appearance,
+    ...(baseTheme.canvas ? { canvas: baseTheme.canvas } : {}),
+    ...(baseTheme.accent ? { accent: baseTheme.accent } : {}),
+    ...(baseTheme.colors ? { colors: baseTheme.colors } : {}),
+    ...(baseTheme.variants ? { variants: baseTheme.variants } : {}),
+    ...(css ? { css } : {}),
+  }
+
+  return {
+    theme,
+    stats: {
+      cssLength: css.length,
+      cssLimit: T3_THEME_CSS_MAX_CHARS,
+      jsonBytes: Buffer.byteLength(JSON.stringify(theme)),
+      colorOnly: true,
+    },
+  }
+}
+
+/**
  * Build a complete T3 Code theme JSON object ready for `t3 theme set` or drag-and-drop import.
  */
 export function buildTheme(options = {}) {

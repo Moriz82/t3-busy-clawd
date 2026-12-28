@@ -5,11 +5,14 @@ import { NativeSettingsController } from './settings-panel.js'
 import { StatusTickerController } from './ticker.js'
 
 const PLUGIN_CSS = `
-/* Universal Busy Clawd Plugin Styles (adapts cleanly to ALL T3 Code themes) */
+/* Universal Busy Clawd Plugin Styles (100% theme-independent; works on ANY T3 Code theme) */
 [data-slot="composer-host"],
 [data-slot="composer-host"] > div:has([data-chat-composer-form]),
 [data-chat-composer-form="true"] {
   overflow: visible !important;
+}
+[data-slot="composer-host"] > div:has([data-chat-composer-form]) {
+  position: relative !important;
 }
 
 .t3bc-live-stage {

@@ -561,9 +561,9 @@ export function renderGuiHtml() {
         <span class="budget" id="budget-label">Loading...</span>
       </div>
       <div class="topbar-actions">
-        <label class="toggle-label"><input type="checkbox" id="chk-auto-apply" checked /> Auto-apply to T3 Code</label>
-        <button class="btn" id="btn-export">Export JSON</button>
-        <button class="btn btn-primary" id="btn-apply">Apply to T3 Code</button>
+        <label class="toggle-label"><input type="checkbox" id="chk-auto-apply" checked /> Live sync to plugin (keeps active T3 theme)</label>
+        <button class="btn" id="btn-export">Export Theme JSON</button>
+        <button class="btn btn-primary" id="btn-apply">Sync Plugin Live</button>
       </div>
     </header>
 
@@ -1106,11 +1106,11 @@ async function applyTheme(silent = false) {
   const btn = document.getElementById('btn-apply');
   btn.disabled = true;
   try {
-    const res = await api('/api/apply', state.config);
-    if (!silent) toast('Applied "' + res.name + '" to T3 Code!');
-    else toast('Hot-reloaded T3 Code (' + res.themeId + ')');
+    await api('/api/config', state.config);
+    if (!silent) toast('Synced Busy Clawd live across all T3 Code themes!');
+    else toast('Live synced to plugin (active T3 theme untouched)');
   } catch (err) {
-    toast('Apply failed: ' + err.message);
+    toast('Sync failed: ' + err.message);
   } finally {
     btn.disabled = false;
   }

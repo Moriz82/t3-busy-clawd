@@ -7,7 +7,7 @@ import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
 import { getPluginHookStatus, installPluginHook, launchT3WithPlugin, uninstallPluginHook } from './plugin-install.mjs'
 import { renderPreviewHtml } from './preview.mjs'
 import { ALL_CREWS, MAX_MINIS, MINIS_OVERFLOW_MODES, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
-import { buildTheme } from './theme.mjs'
+import { buildColorTheme, buildTheme } from './theme.mjs'
 import { COMPUTERS, IDLES, THERE_IS, WARDROBE, computerAt } from './vendor-engine.mjs'
 import { computeSubagentDisplay, readSubagentsSnapshot, resolveT3Binary, resolveT3UserdataDir, runWatcher } from './watch.mjs'
 
@@ -50,6 +50,7 @@ THEME & WARDROBE OPTIONS (install, build, preview)
   --max-minis <1-4>       Max visible helper minis before overflow management kicks in (default: 4)
   --overflow <mode>       How >max-minis subagents are shown: ${MINIS_OVERFLOW_MODES.join(' | ')} (default: swarm)
   --no-minis              Hide helper mini Clawds
+  --color-only            Publish pure color theme JSON with zero Clawd sprite CSS (plugin renders Clawd independently)
   --out <path>            Output file or directory path (build / preview)
   --base-dir <path>       Explicit T3 Code data dir (equivalent to T3CODE_HOME)
   --no-activate           Publish theme file into T3 Code without switching active theme
@@ -79,7 +80,7 @@ EXAMPLES
 function parseArgs(argv) {
   const args = []
   const opts = {}
-  const boolFlags = new Set(['help', 'no-minis', 'no-usage', 'quiet', 'json', 'no-activate', 'no-open'])
+  const boolFlags = new Set(['help', 'no-minis', 'no-usage', 'quiet', 'json', 'no-activate', 'no-open', 'color-only'])
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]
     if (!token.startsWith('--')) {
@@ -149,7 +150,9 @@ function publishOneTheme({ themeId, theme, stats, baseDir, activate = true }) {
     writeFileSync(destPath, JSON.stringify(theme, null, 2) + '\n', 'utf8')
   }
   console.log(
-    `Published "${theme.name}" as "${themeId}" (scale=${stats.scale}x, fx=${stats.fx}, css=${stats.cssLength}/${stats.cssLimit} chars).`,
+    stats.colorOnly
+      ? `Published pure color theme "${theme.name}" as "${themeId}" (colorOnly=true, css=${stats.cssLength}/${stats.cssLimit} chars, zero Clawd CSS).`
+      : `Published "${theme.name}" as "${themeId}" (scale=${stats.scale}x, fx=${stats.fx}, css=${stats.cssLength}/${stats.cssLimit} chars).`,
   )
 }
 
@@ -317,7 +320,10 @@ export async function runCli(argv = process.argv.slice(2)) {
   if (command === 'install') {
     if (opts.preset === 'all') {
       for (const [key, preset] of Object.entries(THEME_PRESETS)) {
-        const { theme, stats } = buildTheme(buildOptionsFromCli(opts, key))
+        if (opts['color-only'] && key === 'default') continue
+        const { theme, stats } = opts['color-only']
+          ? buildColorTheme({ preset: key })
+          : buildTheme(buildOptionsFromCli(opts, key))
         publishOneTheme({
           themeId: preset.id,
           theme,
@@ -327,7 +333,9 @@ export async function runCli(argv = process.argv.slice(2)) {
         })
       }
       console.log(
-        `Installed all ${Object.keys(THEME_PRESETS).length} themes. Switch anytime in T3 Code -> Settings -> Appearance, or run "t3 theme set blue-team|red-team|hacked|t3-busy-clawd".`,
+        opts['color-only']
+          ? `Installed pure color themes (zero Clawd sprite CSS; Busy Clawd plugin renders independently on every theme).`
+          : `Installed all ${Object.keys(THEME_PRESETS).length} themes. Switch anytime in T3 Code -> Settings -> Appearance.`,
       )
       return
     }
@@ -337,7 +345,9 @@ export async function runCli(argv = process.argv.slice(2)) {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(themeId)) {
       throw new Error(`Invalid --id "${themeId}". Use lowercase letters, digits, and hyphens.`)
     }
-    const { theme, stats } = buildTheme(buildOptionsFromCli(opts))
+    const { theme, stats } = opts['color-only']
+      ? buildColorTheme(buildOptionsFromCli(opts))
+      : buildTheme(buildOptionsFromCli(opts))
     publishOneTheme({
       themeId,
       theme,

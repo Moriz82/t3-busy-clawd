@@ -11,7 +11,7 @@ import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
 import { getPluginHookStatus, installPluginHook, uninstallPluginHook } from './plugin-install.mjs'
 import { encodePng, parseHexColor } from './png.mjs'
 import { ALL_CREWS, CUSTOM_CREWS, MAX_MINIS, MINIS_OVERFLOW_MODES, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
-import { buildTheme } from './theme.mjs'
+import { buildColorTheme, buildTheme } from './theme.mjs'
 import { COMPUTERS, HEIGHT, IDLES, MOST_HELPERS, THERE_IS, WARDROBE, WIDTH, computerAt, frame } from './vendor-engine.mjs'
 import {
   computeSubagentDisplay,
@@ -422,18 +422,43 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         return sendJson(res, 200, { ok: true, themeId, name: theme.name, stats })
       }
       if (req.method === 'POST' && url.pathname === '/api/activate-theme') {
-        const { themeId } = await readJsonBody(req)
-        if (!/^[a-z0-9][a-z0-9-]*$/.test(themeId || '')) {
+        const { themeId, preset } = await readJsonBody(req)
+        const safeId = /^[a-z0-9][a-z0-9-]*$/.test(themeId || '') ? themeId : null
+        if (!safeId) {
           return sendJson(res, 400, { error: 'Invalid themeId' })
         }
+        const userdataDir = resolveT3UserdataDir(baseDir)
+        const themesDir = join(userdataDir, 'themes')
+        mkdirSync(themesDir, { recursive: true })
         const t3Bin = resolveT3Binary()
+
+        if (preset && Object.hasOwn(THEME_PRESETS, preset) && preset !== 'default') {
+          // Publish pure color theme (ZERO Clawd sprite CSS inside) so Busy Clawd plugin stays 100% theme-independent
+          const { theme } = buildColorTheme({ preset })
+          const staging = join(tmpdir(), `${safeId}-${process.pid}.json`)
+          writeFileSync(staging, JSON.stringify(theme, null, 2) + '\n', 'utf8')
+          try {
+            if (t3Bin) {
+              const args = ['theme', 'set']
+              if (baseDir) args.push('--base-dir', baseDir)
+              args.push('--id', safeId, staging)
+              execFileSync(t3Bin, args, { stdio: 'ignore' })
+            } else {
+              writeFileSync(join(themesDir, `${safeId}.json`), JSON.stringify(theme, null, 2) + '\n', 'utf8')
+            }
+          } finally {
+            if (existsSync(staging)) unlinkSync(staging)
+          }
+          return sendJson(res, 200, { ok: true, themeId: safeId, colorOnly: true })
+        }
+
         if (t3Bin) {
           const args = ['theme', 'set']
           if (baseDir) args.push('--base-dir', baseDir)
-          args.push(themeId)
+          args.push(safeId)
           execFileSync(t3Bin, args, { stdio: 'ignore' })
         }
-        return sendJson(res, 200, { ok: true, themeId })
+        return sendJson(res, 200, { ok: true, themeId: safeId })
       }
       if (req.method === 'POST' && url.pathname === '/api/export') {
         const cfg = await readJsonBody(req)
