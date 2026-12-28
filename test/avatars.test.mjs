@@ -109,20 +109,21 @@ test('settings without a lead follow the model', () => {
   assert.equal(normalizeConfig({ avatars: { lead: 'opus' } }).avatars.lead, 'opus')
 })
 
-test('a built-in character keeps its own look unless everyone is dressed', () => {
+test('the lead wears his outfit, and a built-in helper keeps its own look unless everyone is dressed', () => {
   const outfit = { hat: 'crown', clothes: Object.keys(engine.WARDROBE.clothes)[0] }
   const helpers = wears => [{ id: 3, look: 0, wears, age: 30, place: 0 }]
   const frame = (avatar, wears) => castFrame(engine, ['idle', 0, 0, undefined, { helpers: helpers(wears), room: 1, most: 5 }, 0, undefined, false, { outfit: wears }], { lead: avatar, minis: [avatar] })
+  const split = parts => [parts.filter(([x]) => x < 38), parts.filter(([x]) => x >= 38)]
   assert.notDeepEqual(frame('clawd', outfit), frame('clawd', {}))
-  assert.deepEqual(frame('opus', outfit), frame('opus', {}))
+  const [[helper, lead], [bareHelper, bareLead]] = [split(frame('opus', outfit)), split(frame('opus', {}))]
+  assert.deepEqual(helper, bareHelper)
+  assert.notDeepEqual(lead, bareLead)
   dressEveryone(true)
-  assert.notDeepEqual(frame('opus', outfit), frame('opus', {}))
+  assert.notDeepEqual(split(frame('opus', outfit))[0], bareHelper)
   dressEveryone(false)
 })
 
-test('a hat goes over a head, and what is in its way makes room', t => {
-  dressEveryone(true)
-  t.after(() => dressEveryone(false))
+test('a hat goes over a head, and what is in its way makes room', () => {
   const frame = outfit => castFrame(engine, ['idle', 0, 0, undefined, nobody, 0, undefined, false, { outfit }], { lead: 'astra' })
   const isStar = ([, , , , color]) => color === '#ffd95a'
   assert.ok(frame({}).some(isStar))

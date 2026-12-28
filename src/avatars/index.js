@@ -119,13 +119,13 @@ export function resolveAvatarId({ driver, provider, model } = {}, { lead, provid
 }
 
 let isEveryoneDressed = false
-/** Outfits are cut for Clawd and hide most of anyone else. With `avatars.dressAll` in the config all of them wear theirs. */
+/** The lead always wears his outfit. On a helper it hides most of who that is, so only with `avatars.dressAll` do all of them wear theirs. */
 export function dressEveryone(on) {
   isEveryoneDressed = Boolean(on)
 }
-/** Whether this avatar goes without the outfit it is given. Clawd and the user's own sprites never do. */
-const keepsOwnLook = id => !isEveryoneDressed && !custom.has(id) && Boolean(builtin.get(id))
-/** Who to show an outfit on: the avatar itself, or Clawd when it would not wear it. */
+/** Whether a helper with this avatar goes without the outfit it is given. Clawd and the user's own sprites never do. */
+export const keepsOwnLook = id => !isEveryoneDressed && !custom.has(id) && Boolean(builtin.get(id))
+/** Who to show a helper's outfit on: the avatar itself, or Clawd when it would not wear it. */
 export const modelFor = id => (keepsOwnLook(id) ? 'clawd' : id)
 
 /**
@@ -135,7 +135,6 @@ export const modelFor = id => (keepsOwnLook(id) ? 'clawd' : id)
  * Returns engine parts: [x, y, w, h, color][], in the same coordinate space.
  */
 export function castFrame(engine, args, { lead = 'clawd', minis = [], action, miniActions } = {}) {
-  if (keepsOwnLook(lead) && args[8]?.outfit) args = args.with(8, { ...args[8], outfit: {} })
   if (args[4]?.helpers.some(({ place }) => keepsOwnLook(minis[place]))) {
     args = args.with(4, { ...args[4], helpers: args[4].helpers.map(helper => (keepsOwnLook(minis[helper.place]) ? { ...helper, wears: {} } : helper)) })
   }

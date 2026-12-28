@@ -61,7 +61,7 @@ Every option has a live preview. The stage at the top can play any action with a
 
 ![Native Busy Clawd tab inside T3 Code Settings](docs/native-settings-tab.png)
 
-Helpers have their own page: avatar, outfit, size, names, status and what happens when there are many. A squad dresses only the helpers. Outfits are cut for Clawd, so Opus, Sonnet, Codex and the other built-in characters keep their own look; turn on **Dress every character** to put outfits on them too. **Presets -> Full looks** dresses everyone at once.
+Helpers have their own page: avatar, outfit, size, names, status and what happens when there are many. A squad dresses only the helpers. The lead always wears the outfit you picked. Helpers drawn as Opus, Sonnet, Codex and the other built-in characters keep their own look; turn on **Dress every helper** to put outfits on them too. **Presets -> Full looks** dresses everyone at once.
 
 ![Subagent settings](docs/settings-subagents.png)
 

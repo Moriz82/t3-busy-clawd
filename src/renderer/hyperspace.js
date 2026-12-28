@@ -4,7 +4,7 @@
  * 'ribbon' (a strip along the message box) and 'off'.
  */
 import { ACTIONS } from '../activity.mjs'
-import { castFrame, listAvatars, resolveAvatarId } from '../avatars/index.js'
+import { castFrame, keepsOwnLook, listAvatars, resolveAvatarId } from '../avatars/index.js'
 import { Backdrop, fitCanvas, isDarkBehind } from './backdrop.js'
 import { hyperspaceTitle } from './scope.js'
 
@@ -181,14 +181,15 @@ export function agentNodes(state, config, previewMode) {
     seen.add(agent.id)
     const { outfitMode } = config.subagents
     const place = nodes.length - 1
+    const avatar = agentAvatarId(agent, config, leadId)
     nodes.push({
       id: agent.id,
       title: agent.title || 'Agent',
       status: agent.status || 'running',
       doing: agent.status === 'waiting' ? 'Waiting' : ACTIONS[agent.action]?.label,
       detail: agent.actionDetail || agent.progress,
-      avatar: agentAvatarId(agent, config, leadId),
-      outfit: outfitMode === 'lead' ? config.him : outfitMode === 'squad' ? config.minis[place % config.minis.length] : {},
+      avatar,
+      outfit: keepsOwnLook(avatar) ? {} : outfitMode === 'lead' ? config.him : outfitMode === 'squad' ? config.minis[place % config.minis.length] : {},
     })
   }
   // A step's agent is also in activeSubagents, where more is known about it

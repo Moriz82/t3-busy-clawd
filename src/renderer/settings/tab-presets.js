@@ -25,7 +25,7 @@ export function presetsTab(page) {
     page.canvas(
       (c, ms, playing) => {
         const cfg = page.config()
-        drawLook(c, { look, avatar: modelFor(page.leadAvatar()), avatars: SAMPLE_AGENTS.slice(0, 4).map(agent => modelFor(agentAvatar(cfg, agent))), fx: look.fx ?? cfg.fx, ms: playing ? ms : 0 })
+        drawLook(c, { look, avatar: page.leadAvatar(), avatars: SAMPLE_AGENTS.slice(0, 4).map(agent => modelFor(agentAvatar(cfg, agent))), fx: look.fx ?? cfg.fx, ms: playing ? ms : 0 })
       },
       'hover',
       'is-portrait',

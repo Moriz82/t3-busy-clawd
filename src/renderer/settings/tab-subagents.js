@@ -2,7 +2,7 @@ import { modelFor } from '../../avatars/index.js'
 import { block, el, section, stack, tileGrid } from './dom.js'
 import { agentAvatar, drawSquad, drawPortrait } from './draw.js'
 import { applySquad, wearsSquad } from './looks.js'
-import { avatarPicker, dressAllToggle, outfitPicker } from './pickers.js'
+import { avatarPicker, outfitPicker } from './pickers.js'
 import { MockChat, SAMPLE_AGENTS } from './stage.js'
 
 const OVERFLOW = [
@@ -157,7 +157,12 @@ export function subagentsTab(page) {
       fixedPicker,
     ]),
     section('What they wear', [
-      dressAllToggle(controls),
+      controls.toggle({
+        title: 'Dress every helper',
+        desc: 'Off, only Clawd and your own sprites wear outfits here. Opus, Codex and the others keep their own look.',
+        get: cfg => cfg.avatars.dressAll,
+        set: (cfg, v) => { cfg.avatars.dressAll = v },
+      }),
       choice(
         'What they wear',
         [

@@ -66,7 +66,7 @@ export const DEFAULT_CONFIG = {
     lead: 'auto',
     providers: {}, // provider instance id or driver -> avatar id
     models: {}, // model family ('opus', 'neon', ...) or full model id -> avatar id
-    dressAll: false, // outfits also on the built-in characters that have a look of their own
+    dressAll: false, // outfits also on helpers that have a look of their own; the lead always wears his
   },
   subagents: {
     avatarMode: 'auto', // auto = each agent's own provider and model, lead = same as the lead, fixed = avatar below

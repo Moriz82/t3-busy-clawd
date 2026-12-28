@@ -1,5 +1,5 @@
 import { section, stack, tileGrid } from './dom.js'
-import { dressAllToggle, outfitPicker } from './pickers.js'
+import { outfitPicker } from './pickers.js'
 import { drawScene } from './draw.js'
 
 const EFFECTS = [
@@ -21,7 +21,7 @@ export function outfitTab(page) {
   return stack([
     section(
       'Outfit',
-      [dressAllToggle(controls), outfitPicker(page, 'lead')],
+      [outfitPicker(page, 'lead')],
       'Dresses the lead only. Helpers have their own outfits under Subagents.',
     ),
     section('Color effect', [
