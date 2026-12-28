@@ -38,9 +38,17 @@ function escapeCssString(text) {
 }
 
 function subagentCountSelectorInPane(count) {
-  // Zero nested :has() — inline subagent cards carry aria-description directly on the sibling element
-  if (count <= 1) return `:has([data-v2-item-type="subagent"] .bg-info,${ACTIVE_SUB_ATTR})`
-  return `:has(${repeatSibling(ACTIVE_SUB_ATTR, ACTIVE_SUB_ATTR, count)})`
+  // Zero nested :has():
+  // - inline timeline subagent cards carry aria-description directly on the sibling element
+  // - expanded Background Work Details drawer renders <h3> + 1 child per active subagent inside section[aria-labelledby]
+  const detailsItem = `[role="region"][aria-label="Background work"] section[aria-labelledby]>:nth-child(${count + 1})`
+  if (count <= 1) {
+    return `:has([data-v2-item-type="subagent"] .bg-info,${ACTIVE_SUB_ATTR},${detailsItem},[data-thread-now-line="true"] svg.lucide-circle-dashed)`
+  }
+  if (count <= 7) {
+    return `:has(${repeatSibling(ACTIVE_SUB_ATTR, ACTIVE_SUB_ATTR, count)},${detailsItem})`
+  }
+  return `:has(${detailsItem})`
 }
 
 function subagentCountSelectorInPanel(count) {
@@ -152,7 +160,7 @@ export function buildBusyClawdCss({
   }
 
   /* ---- Live DOM State Reactivity (strict lowest-to-highest priority via equal :where() specificity) ---- */
-  const WORKING = `:has([data-timeline-row-kind="working"],[data-timeline-row-kind="thinking"],[data-timeline-row-kind="work-live"],[data-streaming],[data-v2-item-type="subagent"] .bg-info,[data-chat-composer-form] button[aria-label="Stop generation"],[data-chat-composer-form] button[aria-label="Stopping"])`
+  const WORKING = `:has([data-timeline-row-kind="working"],[data-timeline-row-kind="thinking"],[data-timeline-row-kind="work-live"],[data-streaming],[data-v2-item-type="subagent"] .bg-info,[data-thread-now-line="true"] svg.lucide-circle-dashed,[data-thread-now-line="true"] svg.lucide-terminal,[data-chat-composer-form] button[aria-label="Stop generation"],[data-chat-composer-form] button[aria-label="Stopping"])`
 
   // 1. Base working fallback (any active run or active subagent in this chat pane)
   lines.push(buildStateRule(WORKING, 'think', 2400))
@@ -171,14 +179,14 @@ export function buildBusyClawdCss({
     buildStateRule(`:has(${LIVE_TOOL} :is(svg.lucide-eye,svg.lucide-search))`, 'read', 2400),
     buildStateRule(`:has(${LIVE_TOOL} svg.lucide-globe)`, 'web', 2400),
     buildStateRule(`:has(${LIVE_TOOL} :is(svg.lucide-square-pen,svg.lucide-code-xml,svg.lucide-code))`, 'code', 2400),
-    buildStateRule(`:has(${LIVE_TOOL} :is(svg.lucide-terminal,svg.lucide-wrench,svg.lucide-hammer,svg.lucide-zap))`, 'command', 2400),
+    buildStateRule(`:has(${LIVE_TOOL} :is(svg.lucide-terminal,svg.lucide-wrench,svg.lucide-hammer,svg.lucide-zap),[data-thread-now-line="true"] svg.lucide-terminal)`, 'command', 2400),
     buildStateRule(`:has(${LIVE_TOOL} svg.lucide-list-todo)`, 'plan', 2600),
     buildStateRule(`:has(${LIVE_TOOL} svg.lucide-bot)`, 'team', 2400),
   )
 
-  // 3. Active subagents working row or active inline subagent cards
+  // 3. Active subagents working row, inline subagent cards, or "Waiting on N subagents" background footer line
   lines.push(
-    buildStateRule(':has([data-timeline-row-kind="working"] button[aria-expanded],[data-v2-item-type="subagent"] .bg-info)', 'team', 2400),
+    buildStateRule(':has([data-timeline-row-kind="working"] button[aria-expanded],[data-v2-item-type="subagent"] .bg-info,[data-thread-now-line="true"] svg.lucide-circle-dashed)', 'team', 2400),
   )
 
   // 4. Explicit thinking / waiting-on-agents row
@@ -215,14 +223,25 @@ export function buildBusyClawdCss({
 
   /* ---- Helper Minis & Overflow Badge (1..maxMinis individual minis, >maxMinis swarm squad + "+N" pill) ---- */
   if (showMinis) {
-    const SUB_ANY_PANE = `:has([data-timeline-row-kind="working"] button[aria-expanded],[data-timeline-row-kind="thinking"] svg.lucide-bot,${LIVE_TOOL} svg.lucide-bot,[data-v2-item-type="subagent"] .bg-info)`
+    const SUB_ANY_PANE = `:has([data-timeline-row-kind="working"] button[aria-expanded],[data-timeline-row-kind="thinking"] svg.lucide-bot,${LIVE_TOOL} svg.lucide-bot,[data-v2-item-type="subagent"] .bg-info,[data-thread-now-line="true"] svg.lucide-circle-dashed)`
     // 1 active subagent (any signal in pane or panel)
     lines.push(
       `${PANES}:where(${SUB_ANY_PANE}) ${ANCHOR}::after{--t3bc-minis:1;--t3bc-mrow:0}`,
       `${PANEL_HOST}:where(${subagentCountSelectorInPanel(1)})>:where([data-chat-column]) ${ANCHOR}::after{--t3bc-minis:1;--t3bc-mrow:0}`,
     )
 
-    // Exact 2..MAX_CSS_SUBAGENT_COUNT active subagent tracking (both inline timeline & right-hand subagents panel)
+    // Collapsed "Waiting on N subagents" (2+) footer bar omits the single-task elapsed timer (span.tabular-nums)
+    const multiCollapsedRow = safeOverflow === 'badge' ? 0 : Math.min(safeMaxMinis - 1, 2)
+    lines.push(
+      `${PANES}:where(:has([data-thread-now-line="true"] svg.lucide-circle-dashed):not(:has([data-thread-now-line="true"] .tabular-nums))) ${ANCHOR}::after{--t3bc-minis:1;--t3bc-mrow:${multiCollapsedRow}}`,
+    )
+    if (safeOverflow === 'badge') {
+      lines.push(
+        `${PANES}:where(:has([data-thread-now-line="true"] svg.lucide-circle-dashed):not(:has([data-thread-now-line="true"] .tabular-nums))) ${BADGE_ANCHOR}{--t3bc-badge:1;--t3bc-badge-text:"2+"}`,
+      )
+    }
+
+    // Exact 2..MAX_CSS_SUBAGENT_COUNT active subagent tracking (inline cards, expanded Background Work Details, & right-hand panel)
     for (let n = 2; n <= MAX_CSS_SUBAGENT_COUNT; n++) {
       const paneCond = subagentCountSelectorInPane(n)
       const panelCond = subagentCountSelectorInPanel(n)
@@ -242,7 +261,7 @@ export function buildBusyClawdCss({
 
       if (isOverflow) {
         const extra = n - effectiveVisibleCap
-        const panelLabel =
+        const label =
           safeOverflow === 'badge'
             ? n === MAX_CSS_SUBAGENT_COUNT
               ? `×${n}+`
@@ -250,20 +269,11 @@ export function buildBusyClawdCss({
             : n === MAX_CSS_SUBAGENT_COUNT
               ? `+${extra}+`
               : `+${extra}`
-        const qPanel = escapeCssString(panelLabel)
-        // Compact inline timeline counting up to 7 (+3+ when cap=4) and O(1) panel :nth-child(n) up to 12 (+8+)
-        if (n <= 7) {
-          const inlineLabel =
-            safeOverflow === 'badge'
-              ? n === 7
-                ? `×${n}+`
-                : `×${n}`
-              : n === 7
-                ? `+${extra}+`
-                : `+${extra}`
-          lines.push(`${PANES}:where(${paneCond}) ${BADGE_ANCHOR}{--t3bc-badge:1;--t3bc-badge-text:"${escapeCssString(inlineLabel)}"}`)
-        }
-        lines.push(`${PANEL_HOST}:where(${panelCond})>:where([data-chat-column]) ${BADGE_ANCHOR}{--t3bc-badge:1;--t3bc-badge-text:"${qPanel}"}`)
+        const q = escapeCssString(label)
+        lines.push(
+          `${PANES}:where(${paneCond}) ${BADGE_ANCHOR}{--t3bc-badge:1;--t3bc-badge-text:"${q}"}`,
+          `${PANEL_HOST}:where(${panelCond})>:where([data-chat-column]) ${BADGE_ANCHOR}{--t3bc-badge:1;--t3bc-badge-text:"${q}"}`,
+        )
       }
     }
   }
@@ -289,7 +299,7 @@ export function buildBusyClawdCss({
   // 9. Highest priority: waiting for user approval, question answer, secret card, or subagent needing attention (shielded)
   lines.push(
     buildStateRule(
-      ':has([data-pending-user-input-options],[data-composer-banner-stack] [data-v2-item-type="approval_request"],[data-composer-banner-stack] [data-v2-item-type="user_input_request"],[data-v2-item-type="approval_request"] button:not(:disabled),[data-v2-item-type="secret_request"] form,[data-v2-item-type="subagent"][aria-description="Needs approval"],[data-v2-item-type="subagent"][aria-description="Needs input"])',
+      ':has([data-pending-user-input-options],[data-composer-banner-stack] [data-v2-item-type="approval_request"],[data-composer-banner-stack] [data-v2-item-type="user_input_request"],[data-v2-item-type="approval_request"] button:not(:disabled),[data-v2-item-type="secret_request"] form,[data-v2-item-type="subagent"][aria-description="Needs approval"],[data-v2-item-type="subagent"][aria-description="Needs input"],[data-thread-now-line="true"] svg.lucide-user-exclamation,[data-thread-now-line="true"] .text-info-foreground)',
       'shielded',
       2600,
     ),

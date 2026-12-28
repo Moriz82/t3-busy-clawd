@@ -276,6 +276,8 @@ test('reactive CSS targets [data-chat-canvas] with equal-specificity :where() st
   assert.ok(theme.css.includes('[data-timeline-row-kind="work-live"] .live-tool-shine'))
   assert.ok(theme.css.includes('[data-timeline-row-kind="working"] .live-activity-focus'))
   assert.ok(theme.css.includes('[data-testid="thread-subagents-panel"]'))
+  assert.ok(theme.css.includes('[data-thread-now-line="true"] svg.lucide-circle-dashed'))
+  assert.ok(theme.css.includes('[role="region"][aria-label="Background work"]'))
   // Ensure no broken virtualizer :last-child / :last-of-type selectors on timeline rows
   assert.equal(theme.css.includes('[data-timeline-row-kind="message"][data-message-role="assistant"]:last-child'), false)
   assert.equal(theme.css.includes('[data-timeline-row-kind="work"]:last-of-type'), false)
