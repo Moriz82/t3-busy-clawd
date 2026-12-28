@@ -97,6 +97,7 @@ function bootBusyClawdRenderer() {
       idleLife: true,
       interactive: true,
       celebrations: true,
+      evilMode: true,
       intensityScaling: true,
       matrixRain: 'auto',
       matrixRainOpacity: 0.24,
@@ -260,6 +261,7 @@ function bootBusyClawdRenderer() {
   // Main lightweight RAF visual loop
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   let wasHyperspace = false
+  let wasRefused = false
 
   function loop(nowMs) {
     if (destroyed) return
@@ -281,7 +283,12 @@ function bootBusyClawdRenderer() {
       const scene = dom.sceneDom === 'shielded' ? 'shielded' : telemetry.working ? telemetry.scene : dom.sceneDom || telemetry.scene || 'idle'
 
       const domAction = { shielded: 'approval', reply: 'reply', think: 'think' }[dom.sceneDom]
-      const action = dom.sceneDom === 'shielded' && ACTIONS[telemetry.action]?.scene !== 'shielded' ? 'approval' : telemetry.working ? telemetry.action : domAction || telemetry.action || 'idle'
+      const seen = dom.sceneDom === 'shielded' && ACTIONS[telemetry.action]?.scene !== 'shielded' ? 'approval' : telemetry.working ? telemetry.action : domAction || telemetry.action || 'idle'
+
+      // Off in the settings, or petted since: then he takes it calmly.
+      const action = seen === 'refused' && (config?.effects?.evilMode === false || clawd.forgiven === telemetry.actionId) ? 'idle' : seen
+      if (action === 'refused' && !wasRefused) sound.play('refused', config)
+      wasRefused = action === 'refused'
 
       const hyperspaceActive = hyperspaceShouldRun(config?.hyperspace || {}, {
         ...telemetry,

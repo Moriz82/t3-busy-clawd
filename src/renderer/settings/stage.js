@@ -71,7 +71,7 @@ export class MockChat {
     if (reducedMotion) this.clawd.lastFrameAt = 0
     this.clawd.update({ composerAnchor: this.anchor, config, state, nowMs, reducedMotion })
     this.ticker?.update({ pane: this.node, composerAnchor: this.anchor, composerForm: this.composer, config, state, nowMs })
-    if (!backdrop) {
+    if (!backdrop && action !== 'refused') {
       this.space?.destroy()
       return
     }
@@ -169,7 +169,10 @@ export class SettingsStage {
     // The stage is there to look at: no hover card over the settings.
     const config = { ...cfg, effects: { ...cfg.effects, interactive: false } }
     this.chat.draw({ config, action: this.action, agents: this.agents, who: this.who || this.getWho(), nowMs, reducedMotion, backdrop: isOn ? this.backdrop : null })
-    if (!isOn) this.chat.ticker.unmount()
+    if (!isOn) {
+      this.chat.ticker.unmount()
+      this.chat.space?.destroy()
+    }
   }
 
   showBackdrop(backdrop) {

@@ -19,7 +19,7 @@ t3-busy-clawd is a plugin for the T3 Code desktop app. It puts a small pixel cha
 | [Settings](Settings.md) | Each tab of the Busy Clawd settings |
 | [Characters](Characters.md) | The character for each provider and model |
 | [Make a sprite](Make-a-Sprite.md) | Your own character |
-| [Actions](Actions.md) | The 36 actions that the character shows |
+| [Actions](Actions.md) | The 37 actions that the character shows |
 | [Helpers](Helpers.md) | The small characters for subagents |
 | [Ticker and hyperspace](Ticker-and-Hyperspace.md) | The status line and the space effect |
 | [Themes](Themes.md) | The color themes |

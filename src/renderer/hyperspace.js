@@ -152,6 +152,52 @@ class Rain {
   }
 }
 
+/* A refusal */
+
+const newEmber = y => ({ x: Math.random(), y, size: random(1.5, 4), speed: random(0.05, 0.16), sway: random(0, 6) })
+
+/** The chat glows red and embers rise in it. Strong at the edges, and thin behind the text so that it can still be read. */
+class Inferno {
+  constructor() {
+    this.embers = Array.from({ length: 70 }, () => newEmber(Math.random()))
+    this.beganMs = null
+    this.lastMs = 0
+  }
+
+  draw(ctx, w, h, { dark, nowMs, lane = null, isStill = false }) {
+    this.beganMs ??= nowMs
+    const seconds = Math.min(100, Math.max(0, nowMs - this.lastMs)) / 1000
+    this.lastMs = nowMs
+    const shown = isStill ? 1 : clamp01((nowMs - this.beganMs) / 900)
+    const breath = isStill ? 1 : 1 + 0.12 * Math.sin(nowMs / 900)
+    const red = strength => `rgba(${dark ? '235, 18, 32' : '220, 20, 35'}, ${strength * shown})`
+
+    ctx.clearRect(0, 0, w, h)
+    ctx.fillStyle = red(dark ? 0.17 : 0.12)
+    ctx.fillRect(0, 0, w, h)
+    const across = ctx.createLinearGradient(0, 0, w, 0)
+    const { left, right } = lane ?? { left: w * 0.25, right: w * 0.75 }
+    const side = (dark ? 0.34 : 0.3) * breath
+    for (const [x, strength] of [[0, side], [left, 0.04], [right, 0.04], [w, side]]) across.addColorStop(clamp01(x / w), red(strength))
+    ctx.fillStyle = across
+    ctx.fillRect(0, 0, w, h)
+    const rising = ctx.createLinearGradient(0, h, 0, h * 0.55)
+    rising.addColorStop(0, red(0.26 * breath))
+    rising.addColorStop(1, red(0))
+    ctx.fillStyle = rising
+    ctx.fillRect(0, h * 0.55, w, h * 0.45)
+    if (isStill) return
+
+    this.embers.forEach(ember => {
+      ember.y -= ember.speed * seconds
+      if (ember.y < 0) Object.assign(ember, newEmber(1.02))
+      const x = ember.x * w + Math.sin(nowMs / 700 + ember.sway) * 9
+      ctx.fillStyle = `rgba(${dark ? '255, 150, 60' : '205, 45, 20'}, ${shown * ember.y * 0.9 * textDim(x, lane, 0.25)})`
+      ctx.fillRect(Math.round(x), Math.round(ember.y * h), ember.size, ember.size)
+    })
+  }
+}
+
 /* Agents */
 
 export function agentAvatarId(agent, config, leadId) {
@@ -387,7 +433,7 @@ function chipFor(node) {
 export class HyperspaceAndRainController {
   constructor() {
     this.backdrop = new Backdrop()
-    this.scene = null // what the backdrop shows: Starfield or Rain
+    this.scene = null // what the backdrop shows: Inferno, Starfield or Rain
     this.panel = null // { el, style, canvas, stars, badge, chips, key }
     this.collapsed = false
     this.packets = new Packets()
@@ -498,8 +544,9 @@ export class HyperspaceAndRainController {
   update({ pane, composerAnchor, config, state, nowMs, reducedMotion }) {
     const { hyperspace, effects } = config
     const warps = Boolean(state.hyperspaceActive) && !reducedMotion && Boolean(pane)
+    const rages = state.action === 'refused' && Boolean(pane)
     const rains = !warps && !reducedMotion && Boolean(pane) && (effects.matrixRain === 'on' || (effects.matrixRain === 'auto' && state.isMatrixTheme))
-    const Scene = warps && hyperspace.style === 'backdrop-rail' ? Starfield : rains ? Rain : null
+    const Scene = rages ? Inferno : warps && hyperspace.style === 'backdrop-rail' ? Starfield : rains ? Rain : null
 
     if (!Scene) {
       this.backdrop.unmount()
@@ -521,7 +568,7 @@ export class HyperspaceAndRainController {
     if (Scene) {
       const { ctx, w, h } = fitCanvas(this.backdrop.canvas, 1.5)
       const opacity = rains ? effects.matrixRainOpacity : hyperspace.opacity
-      if (w && h) this.scene.draw(ctx, w, h, { dark: this.backdrop.dark, lane: this.backdrop.lane, opacity, speed, nowMs })
+      if (w && h) this.scene.draw(ctx, w, h, { dark: this.backdrop.dark, lane: this.backdrop.lane, opacity, speed, nowMs, isStill: reducedMotion })
     }
     if (this.panel) {
       if (state.threadId !== this.threadId) {

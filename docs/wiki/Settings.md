@@ -82,6 +82,7 @@ These are the effects:
 | **Idle life** | The lead makes small movements when there is no work |
 | **Petting and status card** | Click the lead to pet it. Point to the lead to see a status card. |
 | **Celebrations** | Confetti falls when the agent completes a turn |
+| **Evil after a refusal** | The lead gets horns and the chat becomes red when a safeguard stops the agent |
 | **Busier when it is busy** | The lead types faster when there are more tools and agents |
 
 ## Plugin

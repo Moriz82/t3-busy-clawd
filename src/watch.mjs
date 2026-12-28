@@ -3,7 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ACTIONS } from './activity.mjs'
-import { actionLabel, classifyItem, classifyTool } from './classify.mjs'
+import { actionLabel, classifyItem, classifyTool, isRefusal } from './classify.mjs'
 import { loadConfig } from './config.mjs'
 import { MAX_MINIS, MINIS_OVERFLOW_MODES } from './sprites.mjs'
 import { patchThemeLiveOverride } from './theme.mjs'
@@ -45,12 +45,13 @@ function readItem(db, row) {
               CASE WHEN json_type(payload_json, '$.input') = 'object' THEN json_extract(payload_json, '$.input') END AS input,
               json_extract(payload_json, '$.fileName') AS fileName,
               json_extract(payload_json, '$.operation') AS operation,
+              json_extract(payload_json, '$.failure') AS failure,
               json_extract(payload_json, '$.startedAt') AS startedAt,
               json_extract(payload_json, '$.completedAt') AS completedAt
        FROM orchestration_v2_projection_turn_items WHERE turn_item_id = ?`,
     )
     .get(row.turn_item_id)
-  return { ...row, ...payload, input: payload.input ? JSON.parse(payload.input) : payload.command }
+  return { ...row, ...payload, failure: JSON.parse(payload.failure ?? 'null'), input: payload.input ? JSON.parse(payload.input) : payload.command }
 }
 
 /**
@@ -66,7 +67,7 @@ function currentStep(db, rows, nowMs) {
     // Starting an agent and changing the list are moments, though both items stay open long after.
     const momentAt = row.type === 'subagent' ? item.startedAt : row.type === 'todo_list' ? row.updated_at : open ? null : item.completedAt
     if (momentAt && nowMs - Date.parse(momentAt) > HOLD_MS) continue
-    const { action, detail } = row.status === 'failed' ? { action: 'error', detail: null } : classifyItem(item)
+    const { action, detail } = row.status === 'failed' ? { action: isRefusal(item.failure) ? 'refused' : 'error', detail: null } : classifyItem(item)
     return { action, actionDetail: detail, actionId: row.turn_item_id }
   }
   return null
@@ -129,6 +130,21 @@ function childStep(db, childThreadId, { hasAgents, nowMs }) {
     )
     .all(childThreadId)
   return currentStep(db, rows, nowMs) ?? betweenSteps(db, rows, { hasAgents, nowMs })
+}
+
+/** The refusal that ended the thread's latest run, or null. It stands until the next run starts. */
+function lastRefusal(db, threadId) {
+  const run = db
+    .prepare(`SELECT run_id, status FROM orchestration_v2_projection_runs WHERE thread_id = ? AND status <> 'queued' ORDER BY ordinal DESC LIMIT 1`)
+    .get(threadId)
+  if (run?.status !== 'failed') return null
+  const row = db
+    .prepare(
+      `SELECT turn_item_id, json_extract(payload_json, '$.failure') AS failure FROM orchestration_v2_projection_turn_items
+       WHERE thread_id = ? AND run_id = ? AND type = 'error' AND status = 'failed' ORDER BY updated_at DESC LIMIT 1`,
+    )
+    .get(threadId, run.run_id)
+  return row && isRefusal(JSON.parse(row.failure ?? 'null')) ? { action: 'refused', actionDetail: null, actionId: row.turn_item_id } : null
 }
 
 const targetOf = input => input?.threadId ?? input?.taskId ?? input?.to ?? input?.Recipient ?? input?.target ?? null
@@ -696,14 +712,14 @@ export function queryLiveTelemetry(db, { threadId = null, userdataDir = null, no
     let rows = []
     if (activeRun) {
       ;({ rows, ...step } = leadStep(db, activeRun, { hasAgents: effectiveSubCount > 0, nowMs }))
-    } else if (effectiveSubCount > 0) {
+    } else if ((step = lastRefusal(db, focalThreadId) ?? step).action !== 'refused' && effectiveSubCount > 0) {
       const newest = subSnap.activeSubagents[0]
       step = { action: 'wait', actionDetail: null, actionId: `wait:${newest.id}` }
       startedAt = newest.startedAt
     }
     events = recentEvents(db, focalThreadId, rows, nowMs)
   }
-  const working = step.action !== 'idle'
+  const working = step.action !== 'idle' && step.action !== 'refused'
   const toolLabel =
     step.action === 'wait' && effectiveSubCount > 0
       ? `Waiting for ${effectiveSubCount} agent${effectiveSubCount === 1 ? '' : 's'}`

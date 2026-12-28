@@ -58,6 +58,7 @@ export class ClawdCanvasController {
     this.celebrateCheer = 0
     this.petUntil = 0
     this.petCount = 0
+    this.forgiven = null // the refusal he was petted out of
     this.particles = [] // { x, y, vx, vy, color, size, life, maxLife, kind }
     this.hoverVisible = false
     this.hoverHideTimer = null
@@ -167,6 +168,7 @@ export class ClawdCanvasController {
         if (this.latestConfig?.effects?.interactive === false) return
         const now = performance.now()
         this.petCount++
+        if (this.latestState?.action === 'refused') this.forgiven = this.latestState.actionId
         this.petUntil = now + 1800
         this.celebrateCheer = 0
         const cw = this.canvas ? this.canvas.width : 128
@@ -419,7 +421,7 @@ export class ClawdCanvasController {
       this.workBeganAt = nowMs
       this.celebrateUntil = 0
     } else if (!working && this.wasWorking) {
-      if (fxCfg.celebrations !== false && nowMs - this.workBeganAt > 1200) {
+      if (state.action !== 'refused' && fxCfg.celebrations !== false && nowMs - this.workBeganAt > 1200) {
         this.celebrateUntil = nowMs + 3400
         this.celebrateCheer = Math.floor(Math.random() * engine.CHEER.turns.length)
         if (!reducedMotion) this.spawnParticles('confetti', this.canvas.width - 60 * SCALE, (HEADROOM + 16) * SCALE, 24)
@@ -460,6 +462,7 @@ export class ClawdCanvasController {
       this.particles.length > 0 ||
       this.planes.length > 0 ||
       this.arrival !== null ||
+      this.pose.action === 'refused' ||
       nowMs - this.changedAt < 600 ||
       this.crew.isMoving(nowMs)
     const minFrameMs = reducedMotion ? 250 : isAnimatingFast ? 33 : 80

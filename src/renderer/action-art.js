@@ -646,8 +646,23 @@ export const ART = {
   },
 }
 
+const FLAME = ['#8f1020', '#d42a33', '#f2782e', '#ffd84a']
+/** Fire around his feet. It rises as the action begins. */
+export function drawFlames(pen, t) {
+  const up = ease(t, 2, 12)
+  for (let i = 0; i < 11; i++) {
+    const x = 4 + i * 5 + (i % 3)
+    const tall = (6 + 3 * Math.sin(i * 2.4 + t * 0.55) + 2 * Math.sin(i * 5.1 - t * 0.9)) * up
+    FLAME.forEach((color, k) => {
+      const high = tall * (1 - k * 0.26)
+      if (high > 0.5) pen.r(x + k * 0.5, FLOOR - high, 3 - k * 0.5, high, color)
+    })
+  }
+}
+
 /** What a helper is doing, 9 by 9, over its little laptop. */
 export const ICONS = {
+  refused: ['r.......r', 'rr.....rr', 'rrrrrrrrr', '.rrrrrrr.', '.rorrror.', '.roorroo.', '.rrrrrrr.', '..rkkkr..', '...rrr...'],
   think: ['.........', '..wwwww..', '.wwwwwww.', 'wwkwkwkww', 'wwwwwwwww', '.wwwwwww.', '..www....', '.........', 'ww.......'],
   plan: ['bbbbbbbbb', 'bbbbwbbbb', 'bbbwbwbbb', 'bbwbbbwbb', 'bwwwwwwwb', 'bbwbbbwbb', 'bbwbwbwbb', 'bbwwwwwbb', 'bbbbbbbbb'],
   todo: ['wwwwwwwww', 'wwwwwwwgw', 'wwwwwwggw', 'wgwwwggww', 'wggwggwww', 'wwgggwwww', 'wwwgwwwww', 'wwwwwwwww', 'lllllllll'],

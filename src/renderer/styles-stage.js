@@ -276,6 +276,13 @@ export const STAGE_CSS = `
   background: #c084fc;
   box-shadow: 0 0 8px #c084fc;
 }
+.t3bc-ticker[data-refused="1"] {
+  color: #ffe4e1;
+  border-color: rgba(248, 60, 60, 0.7);
+  background: rgba(74, 6, 14, 0.85);
+  box-shadow: 0 0 14px rgba(239, 35, 45, 0.35);
+}
+.t3bc-ticker[data-refused="1"] .t3bc-ticker-dot { background: #ff4d4d; box-shadow: 0 0 8px #ff4d4d; }
 .t3bc-ticker[data-scene="shielded"] .t3bc-ticker-dot { background: #fbbf24; }
 .t3bc-ticker[data-scene="stuck"] .t3bc-ticker-dot { background: #fb7185; }
 .t3bc-ticker-quip {

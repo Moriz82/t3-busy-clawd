@@ -1,4 +1,5 @@
 import { ACTIONS } from '../activity.mjs'
+import { evilLook, glare, hornsAt, redden } from './evil.js'
 import { BODY_WIDTH } from './shapes.js'
 
 /**
@@ -26,7 +27,7 @@ const half = n => Math.round(n * 2) / 2
 const stages = new WeakMap()
 
 /** `look` = a compiled skin or sheet, or null for Clawd himself. */
-const performer = (look, { isMini, isBare, hasHat, hat, t, names }) => ({ look, isMini, isBare, hasHat, hat, t, names, isSheet: look !== null && 'rows' in look, at: null, laptop: null, hasLegs: false })
+const performer = (look, { evil = 0, isMini, isBare, hasHat, hat, t, names }) => ({ look, evil, isMini, isBare, hasHat, hat, t, names, isSheet: look !== null && 'rows' in look, at: null, laptop: null, hasLegs: false })
 
 function stageFor(engine) {
   const known = stages.get(engine.paint)
@@ -130,7 +131,12 @@ function takeEye(parts, who, part, wide, high, most) {
   const { at, look, isSheet } = who
   const isEye = color === INK && at !== null && (isSheet || look.eyes) && w <= most && h <= most && w >= 1 && h >= 1 && x >= at[0] && x + w <= at[0] + wide + at[2] && y >= at[1] && y + h <= at[1] + high
   if (!isEye) lay(parts, part)
-  else if (!isSheet) lay(parts, [...shapedEye(look.eye, part, at[0] + (wide + at[2]) / 2, wide / 24), look.eyes])
+  else if (!isSheet) {
+    const middle = at[0] + (wide + at[2]) / 2
+    const eye = shapedEye(look.eye, part, middle, wide / 24)
+    if (look.glares) glare(eye, middle, wide / 24).forEach(one => lay(parts, one))
+    else lay(parts, [...eye, look.eyes])
+  }
 }
 
 /** An open eye in its own size, and either of them nearer to the middle. A smile is drawn in dots and is wider than an eye. */
@@ -240,6 +246,7 @@ function drawFeatures(engine, { look, hasHat, hasLegs }, x, y, long) {
   if (look.feet !== null && hasLegs) drawRects(engine, look.feet, x, y + long, FEET)
   drawRects(engine, look.around, x, y, long)
   if (!hasHat) drawRects(engine, look.crown, x, y, long)
+  if (look.extra) drawRects(engine, look.extra, x, y, long)
   if (look.front.length === 0 || engine.isBack()) return
   const { turned, wider } = engine.paint
   if (turned === 0) drawRects(engine, look.front, x, y, long)
@@ -250,9 +257,10 @@ function drawFeatures(engine, { look, hasHat, hasLegs }, x, y, long) {
 function drawSheet(engine, who, x, y, down) {
   const [middle, feet] = [x + BODY_WIDTH / 2, y + down]
   const row = who.look.row(who.names)
-  for (const [q, top, w, h, color] of who.look.at(row, who.t, who.isMini)) engine.put(middle + q, feet + top, w, h, color)
-  const spot = who.hat ? who.look.hat(row) : null
-  if (spot) engine.WARDROBE.hat[who.hat].draw(Math.round(middle + spot[0] - BODY_WIDTH / 2), Math.round(feet + spot[1]))
+  for (const [q, top, w, h, color] of who.look.at(row, who.t, who.isMini)) engine.put(middle + q, feet + top, w, h, who.evil > 0 ? redden(color, who.evil) : color)
+  const spot = who.look.hat(row)
+  if (spot && who.evil > 0) drawRects(engine, hornsAt(who.evil), Math.round(middle + spot[0] - BODY_WIDTH / 2), Math.round(feet + spot[1]), 0)
+  if (spot && who.hat) engine.WARDROBE.hat[who.hat].draw(Math.round(middle + spot[0] - BODY_WIDTH / 2), Math.round(feet + spot[1]))
 }
 
 /** Which rows of a sheet will do, the best first. */
@@ -261,7 +269,8 @@ const rowsFor = (action, scene) => [...(action && action !== 'idle' ? [action, A
 /** engine.frame, with `looks` = { lead, minis } compiled, or null for Clawd himself. */
 export function drawCast(engine, args, { lead, minis, action, miniActions = [] }) {
   const [scene, t, computer, shown, crew = { helpers: [], room: 0 }, down = 0, idle, isBlinking, between = {}] = args
-  if (lead === null && minis.every(look => look === null)) return engine.frame(...args)
+  const isEvil = [action, ...miniActions].includes('refused')
+  if (!isEvil && lead === null && minis.every(look => look === null)) return engine.frame(...args)
 
   const stage = stageFor(engine)
   const { WARDROBE } = engine
@@ -270,12 +279,16 @@ export function drawCast(engine, args, { lead, minis, action, miniActions = [] }
   const mini = (place, wears = {}, age) => {
     const hat = known('hat', wears.hat)
     const isBare = isSheet(place) || (!hat && !known('clothes', wears.clothes) && !known('accessory', wears.accessory))
-    return performer(minis[place] ?? null, { isMini: true, isBare, hasHat: hat !== undefined, hat, t: age, names: rowsFor(miniActions[place], miniActions[place] ? undefined : 'idle') })
+    const evil = miniActions[place] === 'refused' ? 1 : 0
+    const look = minis[place] ?? null
+    return performer(evil ? evilLook(look, evil, true) : look, { evil, isMini: true, isBare, hasHat: hat !== undefined, hat, t: age, names: rowsFor(miniActions[place], miniActions[place] ? undefined : 'idle') })
   }
   const outfit = between.outfit ?? {}
   const hat = known('hat', outfit.hat)
   const hasCap = scene === 'spent' || (scene === 'sleep' && (between.cap ?? 0) > 0)
-  const him = performer(lead, { isMini: false, isBare: false, hasHat: hat !== undefined || hasCap, hat, t, names: rowsFor(action, scene) })
+  // The horns take most of a second to grow.
+  const evil = action === 'refused' ? Math.max(0, Math.min(1, (t - 1) / 8)) : 0
+  const him = performer(evil > 0 ? evilLook(lead, evil, false) : lead, { evil, isMini: false, isBare: false, hasHat: hat !== undefined || hasCap, hat, t, names: rowsFor(action, scene) })
   const [first, second] = between.guests ?? []
 
   // A sheet has its own clothes and its own way to stand about, so only a hat is put on it, and he keeps to his feet.

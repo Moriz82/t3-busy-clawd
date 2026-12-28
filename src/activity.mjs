@@ -6,6 +6,7 @@ export const ACTIONS = {
   idle: { label: 'Standing by', scene: 'idle', group: 'Resting' },
   sleep: { label: 'Out of usage', scene: 'sleep', group: 'Resting' },
   done: { label: 'Finished', scene: 'done', group: 'Resting' },
+  refused: { label: 'Refused', scene: 'idle', group: 'Resting' },
   think: { label: 'Thinking', scene: 'think', group: 'Thinking' },
   plan: { label: 'Drafting a plan', scene: 'plan', group: 'Thinking' },
   todo: { label: 'Updating the to-do list', scene: 'plan', group: 'Thinking' },

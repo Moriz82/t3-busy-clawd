@@ -119,9 +119,9 @@ export function drawEffect(canvas, effect, { avatar, outfit, fx, ms, playing }) 
   }
   const at = playing ? ms : 900
   const t = at / 100
-  const action = { paperPlanes: 'idle', intensityScaling: 'command' }[effect] || 'done'
-  const parts = leadParts(engine(), { pose: { action, t: action === 'command' ? t * 1.6 : t % 40, screen: null }, avatar, outfit, between: { cheer: 0 } })
+  const action = { paperPlanes: 'idle', intensityScaling: 'command', evilMode: 'refused' }[effect] || 'done'
+  const parts = leadParts(engine(), { pose: { action, t: action === 'command' ? t * 1.6 : action === 'refused' ? (playing ? t % 60 : 30) : t % 40, screen: null }, avatar, outfit, between: { cheer: 0 } })
   const pen = new Pen()
-  EFFECT_ART[effect](pen, at)
+  EFFECT_ART[effect]?.(pen, at)
   paint(canvas, parts.concat(pen.parts), EFFECT_ROOM, fx)
 }

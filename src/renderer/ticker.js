@@ -63,6 +63,7 @@ export function resolveQuips(tickerCfg) {
 /** What is being done, for beside the quip. Null while there is nothing to add to it. */
 export function tickerAction(state) {
   const action = ACTIONS[state.action]
+  if (state.action === 'refused') return action.label
   if (!state.working || !action || action.group === 'Resting' || state.action === 'think') return null
   // The page can notice work or a question before the telemetry does; then toolLabel is still about something else.
   const stale = action.group === 'Needs you' || !state.toolLabel || state.toolLabel === ACTIONS.idle.label
@@ -237,8 +238,11 @@ export class StatusTickerController {
     this.quipEl.style.display = needsUser ? 'none' : ''
     setText(this.actionEl, action ?? '')
     this.actionEl.style.display = action ? '' : 'none'
+    el.dataset.refused = state.action === 'refused' ? '1' : '0'
     if (working) {
       setText(this.quipEl, activeQuip)
+    } else if (state.action === 'refused') {
+      setText(this.quipEl, 'Mwahaha!')
     } else if (state.celebrating) {
       setText(this.quipEl, 'Cooked!')
     } else {

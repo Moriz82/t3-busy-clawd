@@ -171,7 +171,7 @@ Only the `idle` row is mandatory. For each action, the plugin uses the first row
 
 | Scene row | Actions |
 | --- | --- |
-| `idle` | `idle`, and each action without a row |
+| `idle` | `idle`, `refused`, and each action without a row |
 | `code` | `edit`, `write`, `image`, `pr` |
 | `command` | `command`, `test`, `build`, `install`, `git`, `checkpoint` |
 | `read` | `read`, `search`, `skill`, `thread` |

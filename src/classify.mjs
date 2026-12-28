@@ -298,6 +298,15 @@ export function classifyItem(item) {
   }
 }
 
+/** What the providers write when a safeguard, and not a fault or a limit, ends a turn. */
+const REFUSAL = /safeguards? flagged|\/legal\/aup|flagged for possible|content filter|(refused|declined) this request/i
+
+/** failure = the `failure` of a failed turn item. A plain "I can't help with that" is an ordinary message and has none. */
+export function isRefusal(failure) {
+  if (!failure || failure.class === 'usage_limit') return false
+  return failure.code === 'cyberPolicy' || REFUSAL.test(failure.message ?? '')
+}
+
 const DETAIL_LABELS = {
   read: d => `Reading ${d}`,
   skill: d => `Reading the ${d} skill`,

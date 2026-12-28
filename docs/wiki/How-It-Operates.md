@@ -28,7 +28,7 @@ If the hook has an error, T3 Code starts without the plugin. The hook does not c
 
 ## The current action
 
-The bridge reads the newest steps of the open thread from the T3 Code database. It changes each step into one of the 36 [actions](Actions.md). The plugin then draws that action.
+The bridge reads the newest steps of the open thread from the T3 Code database. It changes each step into one of the 37 [actions](Actions.md). The plugin then draws that action.
 
 Many steps are very short. Thus the plugin continues to show a completed step for two seconds.
 

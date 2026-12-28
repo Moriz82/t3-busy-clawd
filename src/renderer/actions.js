@@ -4,7 +4,7 @@
  */
 import { ACTIONS } from '../activity.mjs'
 import { castFrame } from '../avatars/index.js'
-import { ART, ease, HEADROOM, ICONS, LITTLE_SCREEN, Pen } from './action-art.js'
+import { ART, drawFlames, ease, HEADROOM, ICONS, LITTLE_SCREEN, Pen } from './action-art.js'
 
 const WIPE_MS = 350
 const RISE_MS = 330
@@ -124,6 +124,13 @@ export function leadParts(engine, { pose, from = null, since = Infinity, compute
   // He ducks, and comes up again at his desk.
   if (!isUp && wasUp && from && since < DUCK_MS) return draw(from, engine.HEIGHT * ease(since, 0, DUCK_MS))
   const down = !isUp && wasUp && from ? engine.HEIGHT * (1 - ease(since, DUCK_MS, DUCK_MS + RISE_MS)) : 0
+  if (pose.action === 'refused') {
+    // He laughs: three quick hops, again and again.
+    const beat = pose.t % 34
+    const hop = beat > 12 && beat < 22 && Math.floor(beat / 1.7) % 2 ? 1.5 : 0
+    drawFlames(pen, pose.t)
+    return pen.parts.concat(draw(pose, 0).map(part => part.with(1, part[1] - hop)))
+  }
   if (isUp) return draw(pose, 0)
 
   // At his desk the new screen comes down over the old one, and what stood on the monitor makes way.

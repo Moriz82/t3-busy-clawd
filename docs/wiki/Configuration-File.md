@@ -91,6 +91,7 @@ To see all IDs, run `node bin/t3-busy-clawd.mjs sprite list`.
 | `effects.idleLife` | Small movements and entrances | `true` |
 | `effects.interactive` | The status card and the petting function | `true` |
 | `effects.celebrations` | Confetti | `true` |
+| `effects.evilMode` | The evil lead and the red chat after a refusal | `true` |
 | `effects.intensityScaling` | More speed when there is more work | `true` |
 | `effects.matrixRain` | `auto`, `on` or `off` | `auto` |
 | `effects.matrixRainOpacity` | The strength, `0.05` to `0.7` | `0.24` |

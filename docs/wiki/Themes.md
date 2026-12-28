@@ -37,7 +37,7 @@ Then select a theme in **Settings**, **Appearance**.
 Each theme file contains a simple Clawd. This Clawd uses only CSS. It shows less than the plugin does:
 
 - It has no ticker, no hyperspace and no settings tab.
-- It shows 16 scenes, not all 36 actions.
+- It shows 16 scenes, not all 37 actions.
 - It always looks like Clawd, not like the model.
 
 When the plugin is on, you see only the Clawd of the plugin.
