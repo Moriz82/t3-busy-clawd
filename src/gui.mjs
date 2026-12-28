@@ -453,9 +453,9 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         }
 
         if (t3Bin) {
-          const args = ['theme', 'set']
+          const args = safeId === 't3-code' ? ['theme', 'clear'] : ['theme', 'set']
           if (baseDir) args.push('--base-dir', baseDir)
-          args.push(safeId)
+          if (safeId !== 't3-code') args.push(safeId)
           execFileSync(t3Bin, args, { stdio: 'ignore' })
         }
         return sendJson(res, 200, { ok: true, themeId: safeId })
@@ -470,9 +470,8 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         watcher.stop()
         const t3Bin = resolveT3Binary()
         if (t3Bin) {
-          const args = ['theme', 'set']
+          const args = ['theme', 'clear']
           if (baseDir) args.push('--base-dir', baseDir)
-          args.push('t3-code')
           try {
             execFileSync(t3Bin, args, { stdio: 'ignore' })
           } catch {}

@@ -364,9 +364,8 @@ export async function runCli(argv = process.argv.slice(2)) {
     const destPath = join(userdataDir, 'themes', `${themeId}.json`)
     const t3Bin = resolveT3Binary()
     if (t3Bin) {
-      const cliArgs = ['theme', 'set']
+      const cliArgs = ['theme', 'clear']
       if (opts['base-dir']) cliArgs.push('--base-dir', opts['base-dir'])
-      cliArgs.push('t3-code')
       try {
         execFileSync(t3Bin, cliArgs, { stdio: 'inherit' })
       } catch {}
