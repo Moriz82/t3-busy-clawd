@@ -541,11 +541,13 @@ export function renderGuiHtml() {
     </div>
     <div class="rail-section">Customize</div>
     <button class="nav-btn active" data-panel="wardrobe"><span>Wardrobe</span><span class="nav-pill" id="pill-wardrobe">...</span></button>
+    <button class="nav-btn" data-panel="ticker"><span>Ticker &amp; Quips</span><span class="nav-pill" id="pill-ticker">bar</span></button>
+    <button class="nav-btn" data-panel="hyperspace"><span>Hyperspace &amp; FX</span><span class="nav-pill" id="pill-hyper">auto</span></button>
     <button class="nav-btn" data-panel="subagents"><span>Subagents</span><span class="nav-pill" id="pill-subagents">0</span></button>
     <button class="nav-btn" data-panel="scenes"><span>Scenes &amp; Idles</span><span class="nav-pill">16</span></button>
     <button class="nav-btn" data-panel="theme"><span>Theme &amp; FX</span><span class="nav-pill" id="pill-theme">stock</span></button>
     <div class="rail-section">Live Sync</div>
-    <button class="nav-btn" data-panel="watcher"><span>Live Watcher</span><span class="nav-pill" id="pill-watcher">off</span></button>
+    <button class="nav-btn" data-panel="watcher"><span>Plugin &amp; Watcher</span><span class="nav-pill" id="pill-watcher">off</span></button>
     <div class="rail-footer">
       <button class="btn" id="btn-ui-mode" style="justify-content:center;">Light / Dark UI</button>
       <button class="btn btn-danger" id="btn-revert" style="justify-content:center;">Revert Stock T3</button>
@@ -628,6 +630,130 @@ export function renderGuiHtml() {
               </div>
             </div>
             <div id="wardrobe-grid" class="item-grid"></div>
+          </div>
+        </section>
+
+        <!-- PANEL: TICKER & QUIPS -->
+        <section class="panel" id="panel-ticker">
+          <div class="section-card">
+            <h2 class="section-title">Status Ticker &amp; Live Token Counter (All Themes)</h2>
+            <p class="section-desc">Claude-style rotating activity quips plus live input/output or context tokens, available across every T3 Code theme.</p>
+            <div class="form-grid">
+              <div class="field">
+                <label>Enable Ticker</label>
+                <label class="toggle-label" style="margin-top:6px;">
+                  <input type="checkbox" id="chk-tk-enabled" checked /> Show ticker &amp; tokens in T3 Code
+                </label>
+              </div>
+              <div class="field">
+                <label for="sel-tk-placement">Ticker Placement</label>
+                <select id="sel-tk-placement">
+                  <option value="bottom-bar">Inside bottom composer bar (default)</option>
+                  <option value="top-left">Top-left composer rim</option>
+                  <option value="floating-hud">Floating bottom-left HUD</option>
+                  <option value="hidden">Hidden</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rng-tk-rot">Quip Rotation: <strong id="lbl-tk-rot">4.5s</strong></label>
+                <input id="rng-tk-rot" type="range" min="1.5" max="15" step="0.5" value="4.5" />
+              </div>
+              <div class="field">
+                <label>Readouts</label>
+                <div style="display:flex;gap:12px;margin-top:6px;flex-wrap:wrap;">
+                  <label class="toggle-label"><input type="checkbox" id="chk-tk-tokens" checked /> Tokens in/out</label>
+                  <label class="toggle-label"><input type="checkbox" id="chk-tk-elapsed" checked /> Elapsed timer</label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-card">
+            <h2 class="section-title">Custom Status Quips</h2>
+            <p class="section-desc">Add your own rotating quip entries. Optionally exclude built-in defaults.</p>
+            <div style="display:flex;gap:8px;">
+              <input class="text-input" id="inp-custom-quip" style="flex:1;" placeholder='Add a quip (e.g. "Megacooking...", "Clauding...")' />
+              <button class="btn btn-primary" id="btn-add-quip">Add Entry</button>
+            </div>
+            <div id="custom-quips-list" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+            <label class="toggle-label">
+              <input type="checkbox" id="chk-tk-exclude" /> Exclude default quip entries (use only my custom entries)
+            </label>
+          </div>
+        </section>
+
+        <!-- PANEL: HYPERSPACE & FX -->
+        <section class="panel" id="panel-hyperspace">
+          <div class="section-card">
+            <h2 class="section-title">Purple Hyperspace Ultracode &amp; Workflow Visuals (All Themes)</h2>
+            <p class="section-desc">Visualizes Ultracode runs and multi-agent workflows megacooking with animated starfields and live agent-to-agent interaction beams.</p>
+            <div class="form-grid">
+              <div class="field">
+                <label for="sel-hyp-style">Hyperspace Look</label>
+                <select id="sel-hyp-style">
+                  <option value="backdrop-rail">Full-chat backdrop + slim agent rail (default)</option>
+                  <option value="stage">Expandable Hyperspace stage above composer</option>
+                  <option value="ribbon">Compact purple warp ribbon on composer rim</option>
+                  <option value="off">Off</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sel-hyp-trigger">Activation Trigger</label>
+                <select id="sel-hyp-trigger">
+                  <option value="auto">Auto (Ultracode / Workflows / 2+ Subagents)</option>
+                  <option value="ultracode-workflow">Ultracode &amp; Workflows Only</option>
+                  <option value="always">Always On</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rng-hyp-op">Glow Opacity: <strong id="lbl-hyp-op">72%</strong></label>
+                <input id="rng-hyp-op" type="range" min="0.2" max="1" step="0.05" value="0.72" />
+              </div>
+              <div class="field">
+                <label for="rng-hyp-spd">Warp Speed: <strong id="lbl-hyp-spd">1.0x</strong></label>
+                <input id="rng-hyp-spd" type="range" min="0.4" max="2.5" step="0.1" value="1" />
+              </div>
+            </div>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;">
+              <label class="toggle-label"><input type="checkbox" id="chk-hyp-links" checked /> Live agent interaction beams &amp; packets</label>
+              <label class="toggle-label"><input type="checkbox" id="chk-hyp-preview" /> Live Megacooking Preview mode</label>
+            </div>
+          </div>
+
+          <div class="section-card">
+            <h2 class="section-title">Extra Animations, Matrix Rain &amp; Interactive FX</h2>
+            <div class="form-grid">
+              <label class="toggle-label"><input type="checkbox" id="chk-fx-enabled" checked /> Universal Clawd overlay across ALL themes</label>
+              <label class="toggle-label"><input type="checkbox" id="chk-fx-planes" checked /> Flying paper planes &amp; data packets</label>
+              <label class="toggle-label"><input type="checkbox" id="chk-fx-idlelife" checked /> 27 rotating idles + silly thinks + arrivals</label>
+              <label class="toggle-label"><input type="checkbox" id="chk-fx-interact" checked /> Clickable/pettable Clawd + hover status card</label>
+              <label class="toggle-label"><input type="checkbox" id="chk-fx-celebrate" checked /> Turn-complete pixel confetti &amp; fireworks</label>
+              <label class="toggle-label"><input type="checkbox" id="chk-fx-scale" checked /> Live intensity scaling &amp; typing sparks</label>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="sel-fx-rain">Matrix Digital-Rain Backdrop</label>
+                <select id="sel-fx-rain">
+                  <option value="auto">Auto (on Matrix theme)</option>
+                  <option value="on">Always On (all themes)</option>
+                  <option value="off">Off</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rng-fx-rain-op">Matrix Rain Opacity: <strong id="lbl-fx-rain-op">24%</strong></label>
+                <input id="rng-fx-rain-op" type="range" min="0.06" max="0.6" step="0.02" value="0.24" />
+              </div>
+              <div class="field">
+                <label>Optional Retro Sound Cues (Off by Default)</label>
+                <label class="toggle-label" style="margin-top:6px;">
+                  <input type="checkbox" id="chk-fx-sound" /> Enable soft chiptune sound cues
+                </label>
+              </div>
+              <div class="field">
+                <label for="rng-fx-vol">Sound Volume: <strong id="lbl-fx-vol">25%</strong></label>
+                <input id="rng-fx-vol" type="range" min="0.05" max="1" step="0.05" value="0.25" />
+              </div>
+            </div>
           </div>
         </section>
 
@@ -776,8 +902,22 @@ export function renderGuiHtml() {
           </div>
         </section>
 
-        <!-- PANEL: LIVE WATCHER -->
+        <!-- PANEL: LIVE WATCHER & PLUGIN HOOK -->
         <section class="panel" id="panel-watcher">
+          <div class="section-card">
+            <div class="row-between">
+              <div>
+                <h2 class="section-title"><span class="status-dot" id="hook-dot"></span> Update-Proof T3 Code Startup Plugin</h2>
+                <p class="section-desc">Mounts a native "Busy Clawd" tab inside T3 Code Settings, runs the live ticker, tokens, purple hyperspace, and universal animations on ALL themes without ever touching app.asar.</p>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-primary" id="btn-install-hook">Install Hook</button>
+                <button class="btn btn-danger" id="btn-uninstall-hook">Uninstall</button>
+              </div>
+            </div>
+            <div class="section-desc" id="hook-readout">Checking startup hook status...</div>
+          </div>
+
           <div class="section-card">
             <div class="row-between">
               <div>
@@ -830,6 +970,7 @@ const QUICK_SCENES = ['idle', 'think', 'command', 'code', 'web', 'team', 'swarm'
 const STAGE_SUB_STEPS = [0, 1, 2, 3, 4, 6, 12, 24];
 const PRESET_SWATCHES = {
   default: ['#000000', '#111111', '#346bf1', '#d97757'],
+  matrix: ['#000000', '#060f08', '#00ff66', '#d97757'],
   'blue-team': ['#050a14', '#0c1629', '#38bdf8', '#2563eb'],
   'red-team': ['#0a0507', '#150a0f', '#f43f5e', '#e11d48'],
   hacked: ['#030804', '#07140a', '#00ff66', '#16a34a'],
@@ -837,6 +978,7 @@ const PRESET_SWATCHES = {
 const BASE_STAGE_COLORS = {
   't3-code': { bg: '#050507', surface: '#111114', border: '#23232a', muted: '#85858f', accent: '#346bf1' },
   't3-code-light': { bg: '#f8f8fa', surface: '#ffffff', border: '#e4e4e7', muted: '#71717b', accent: '#1b4ed8' },
+  matrix: { bg: '#000000', surface: '#060f08', border: '#102d18', muted: '#639b74', accent: '#00e65c' },
   'blue-team': { bg: '#050a14', surface: '#0c1629', border: '#1c355c', muted: '#7d98bc', accent: '#2563eb' },
   'red-team': { bg: '#0a0507', surface: '#170c11', border: '#3a1a27', muted: '#a67b86', accent: '#e11d48' },
   hacked: { bg: '#030804', surface: '#07140a', border: '#164223', muted: '#619c71', accent: '#00e65c', scanlines: true },
@@ -1130,6 +1272,47 @@ function renderPresets() {
   }
 }
 
+function saveLiveConfigOnly() {
+  api('/api/config', state.config).catch(() => {});
+}
+
+function renderCustomQuips() {
+  const list = document.getElementById('custom-quips-list');
+  if (!list) return;
+  const quips = state.config.ticker?.customQuips || [];
+  list.innerHTML = '';
+  if (quips.length === 0) {
+    list.innerHTML = '<span class="section-desc">No custom entries yet (using built-in defaults).</span>';
+    return;
+  }
+  for (const q of quips) {
+    const pill = document.createElement('span');
+    pill.className = 'chip active';
+    pill.style.display = 'inline-flex';
+    pill.style.alignItems = 'center';
+    pill.style.gap = '6px';
+    pill.innerHTML = '<span>' + escHtml(q) + '</span><span style="cursor:pointer;font-weight:700;">×</span>';
+    pill.lastChild.onclick = () => {
+      state.config.ticker.customQuips = state.config.ticker.customQuips.filter(x => x !== q);
+      renderCustomQuips();
+      saveLiveConfigOnly();
+    };
+    list.appendChild(pill);
+  }
+}
+
+function updateHookUi(hk) {
+  if (!hk) return;
+  const dot = document.getElementById('hook-dot');
+  const rd = document.getElementById('hook-readout');
+  if (dot) dot.classList.toggle('on', Boolean(hk.installed));
+  if (rd) {
+    rd.textContent = hk.installed
+      ? 'Installed (update-proof): ' + hk.paths.wrapperBin + (hk.desktopInstalled ? ' + ' + hk.paths.desktopOverride : '')
+      : 'Not installed yet. Click "Install Hook" (never modifies app.asar) and restart T3 Code.';
+  }
+}
+
 function syncFormControls() {
   document.getElementById('sel-computer').value = String(state.config.computer ?? 0);
   document.getElementById('sel-idle').value = state.config.idle ?? 'default';
@@ -1145,6 +1328,42 @@ function syncFormControls() {
   document.getElementById('inp-theme-id').value = state.config.themeId ?? 't3-busy-clawd';
   document.getElementById('inp-theme-name').value = state.config.name ?? 'Busy Clawd';
   document.getElementById('chk-auto-apply').checked = Boolean(state.config.autoApply);
+
+  const tk = state.config.ticker || {};
+  document.getElementById('chk-tk-enabled').checked = tk.enabled !== false;
+  document.getElementById('sel-tk-placement').value = tk.placement || 'bottom-bar';
+  document.getElementById('rng-tk-rot').value = String(tk.rotateSec ?? 4.5);
+  document.getElementById('lbl-tk-rot').textContent = Number(tk.rotateSec ?? 4.5).toFixed(1) + 's';
+  document.getElementById('chk-tk-tokens').checked = tk.showTokens !== false;
+  document.getElementById('chk-tk-elapsed').checked = tk.showElapsed !== false;
+  document.getElementById('chk-tk-exclude').checked = Boolean(tk.excludeDefaults);
+  document.getElementById('pill-ticker').textContent = tk.enabled === false ? 'off' : (tk.placement || 'bottom-bar').replace('bottom-bar', 'bar');
+  renderCustomQuips();
+
+  const hyp = state.config.hyperspace || {};
+  document.getElementById('sel-hyp-style').value = hyp.style || 'backdrop-rail';
+  document.getElementById('sel-hyp-trigger').value = hyp.trigger || 'auto';
+  document.getElementById('rng-hyp-op').value = String(hyp.opacity ?? 0.72);
+  document.getElementById('lbl-hyp-op').textContent = Math.round((hyp.opacity ?? 0.72) * 100) + '%';
+  document.getElementById('rng-hyp-spd').value = String(hyp.warpSpeed ?? 1);
+  document.getElementById('lbl-hyp-spd').textContent = Number(hyp.warpSpeed ?? 1).toFixed(1) + 'x';
+  document.getElementById('chk-hyp-links').checked = hyp.showInteractions !== false;
+  document.getElementById('chk-hyp-preview').checked = Boolean(hyp.previewMode);
+  document.getElementById('pill-hyper').textContent = hyp.style === 'off' ? 'off' : (hyp.previewMode ? 'preview' : (hyp.trigger || 'auto'));
+
+  const fx = state.config.effects || {};
+  document.getElementById('chk-fx-enabled').checked = fx.enabled !== false;
+  document.getElementById('chk-fx-planes').checked = fx.paperPlanes !== false;
+  document.getElementById('chk-fx-idlelife').checked = fx.idleLife !== false;
+  document.getElementById('chk-fx-interact').checked = fx.interactive !== false;
+  document.getElementById('chk-fx-celebrate').checked = fx.celebrations !== false;
+  document.getElementById('chk-fx-scale').checked = fx.intensityScaling !== false;
+  document.getElementById('sel-fx-rain').value = fx.matrixRain || 'auto';
+  document.getElementById('rng-fx-rain-op').value = String(fx.matrixRainOpacity ?? 0.24);
+  document.getElementById('lbl-fx-rain-op').textContent = Math.round((fx.matrixRainOpacity ?? 0.24) * 100) + '%';
+  document.getElementById('chk-fx-sound').checked = Boolean(fx.sound);
+  document.getElementById('rng-fx-vol').value = String(fx.soundVolume ?? 0.25);
+  document.getElementById('lbl-fx-vol').textContent = Math.round((fx.soundVolume ?? 0.25) * 100) + '%';
 }
 
 function formatAge(iso) {
@@ -1273,6 +1492,7 @@ async function init() {
   state.catalog = catalog;
   state.config = st.config;
   updateWatcherUi(st.watcher);
+  updateHookUi(st.pluginHook);
 
   document.getElementById('pill-wardrobe').textContent = String(catalog.hat.length + catalog.clothes.length + catalog.accessory.length);
 
@@ -1426,6 +1646,60 @@ async function init() {
   document.getElementById('inp-theme-id').onchange = e => { state.config.themeId = e.target.value.trim() || 't3-busy-clawd'; };
   document.getElementById('inp-theme-name').onchange = e => { state.config.name = e.target.value.trim() || 'Busy Clawd'; };
   document.getElementById('chk-auto-apply').onchange = e => { state.config.autoApply = e.target.checked; };
+
+  // Ticker & Quips handlers (push live to T3 Code via /api/config + SSE)
+  document.getElementById('chk-tk-enabled').onchange = e => { state.config.ticker.enabled = e.target.checked; syncFormControls(); saveLiveConfigOnly(); };
+  document.getElementById('sel-tk-placement').onchange = e => { state.config.ticker.placement = e.target.value; syncFormControls(); saveLiveConfigOnly(); };
+  document.getElementById('rng-tk-rot').oninput = e => { state.config.ticker.rotateSec = Number(e.target.value); document.getElementById('lbl-tk-rot').textContent = Number(e.target.value).toFixed(1) + 's'; };
+  document.getElementById('rng-tk-rot').onchange = () => saveLiveConfigOnly();
+  document.getElementById('chk-tk-tokens').onchange = e => { state.config.ticker.showTokens = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('chk-tk-elapsed').onchange = e => { state.config.ticker.showElapsed = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('chk-tk-exclude').onchange = e => { state.config.ticker.excludeDefaults = e.target.checked; saveLiveConfigOnly(); };
+  const addCustomQuip = () => {
+    const inp = document.getElementById('inp-custom-quip');
+    const val = inp.value.trim();
+    if (!val) return;
+    inp.value = '';
+    if (!state.config.ticker.customQuips.includes(val)) state.config.ticker.customQuips.unshift(val);
+    renderCustomQuips();
+    saveLiveConfigOnly();
+  };
+  document.getElementById('btn-add-quip').onclick = addCustomQuip;
+  document.getElementById('inp-custom-quip').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addCustomQuip(); } };
+
+  // Hyperspace & FX handlers
+  document.getElementById('sel-hyp-style').onchange = e => { state.config.hyperspace.style = e.target.value; syncFormControls(); saveLiveConfigOnly(); };
+  document.getElementById('sel-hyp-trigger').onchange = e => { state.config.hyperspace.trigger = e.target.value; syncFormControls(); saveLiveConfigOnly(); };
+  document.getElementById('rng-hyp-op').oninput = e => { state.config.hyperspace.opacity = Number(e.target.value); document.getElementById('lbl-hyp-op').textContent = Math.round(Number(e.target.value) * 100) + '%'; };
+  document.getElementById('rng-hyp-op').onchange = () => saveLiveConfigOnly();
+  document.getElementById('rng-hyp-spd').oninput = e => { state.config.hyperspace.warpSpeed = Number(e.target.value); document.getElementById('lbl-hyp-spd').textContent = Number(e.target.value).toFixed(1) + 'x'; };
+  document.getElementById('rng-hyp-spd').onchange = () => saveLiveConfigOnly();
+  document.getElementById('chk-hyp-links').onchange = e => { state.config.hyperspace.showInteractions = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('chk-hyp-preview').onchange = e => { state.config.hyperspace.previewMode = e.target.checked; syncFormControls(); saveLiveConfigOnly(); };
+
+  document.getElementById('chk-fx-enabled').onchange = e => { state.config.effects.enabled = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('chk-fx-planes').onchange = e => { state.config.effects.paperPlanes = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('chk-fx-idlelife').onchange = e => { state.config.effects.idleLife = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('chk-fx-interact').onchange = e => { state.config.effects.interactive = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('chk-fx-celebrate').onchange = e => { state.config.effects.celebrations = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('chk-fx-scale').onchange = e => { state.config.effects.intensityScaling = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('sel-fx-rain').onchange = e => { state.config.effects.matrixRain = e.target.value; saveLiveConfigOnly(); };
+  document.getElementById('rng-fx-rain-op').oninput = e => { state.config.effects.matrixRainOpacity = Number(e.target.value); document.getElementById('lbl-fx-rain-op').textContent = Math.round(Number(e.target.value) * 100) + '%'; };
+  document.getElementById('rng-fx-rain-op').onchange = () => saveLiveConfigOnly();
+  document.getElementById('chk-fx-sound').onchange = e => { state.config.effects.sound = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('rng-fx-vol').oninput = e => { state.config.effects.soundVolume = Number(e.target.value); document.getElementById('lbl-fx-vol').textContent = Math.round(Number(e.target.value) * 100) + '%'; };
+  document.getElementById('rng-fx-vol').onchange = () => saveLiveConfigOnly();
+
+  document.getElementById('btn-install-hook').onclick = async () => {
+    const res = await api('/api/plugin-hook', { action: 'install' });
+    updateHookUi(res.status);
+    toast('Update-proof startup hook installed! Restart T3 Code to activate.');
+  };
+  document.getElementById('btn-uninstall-hook').onclick = async () => {
+    const res = await api('/api/plugin-hook', { action: 'uninstall' });
+    updateHookUi(res.status);
+    toast('Startup hook uninstalled.');
+  };
 
   document.getElementById('btn-apply').onclick = () => applyTheme(false);
   document.getElementById('btn-export').onclick = async () => {

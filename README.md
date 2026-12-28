@@ -1,6 +1,6 @@
 # t3-busy-clawd
 
-A small pixel-art Clawd perched on T3 Code's message box who acts out what your agent is doing, built natively on T3 Code's theme system. Nothing else about how T3 Code looks changes.
+A small pixel-art Clawd perched on T3 Code's message box who acts out what your agent is doing, now with a **native Settings tab inside T3 Code**, **Claude-style live status ticker & tokens in/out**, **Purple Hyperspace Ultracode & multi-agent workflow visuals**, **universal support across ALL T3 Code themes**, and a new **Matrix** theme.
 
 Adapted from [`samyin999/busy-clawd`](https://github.com/samyin999/busy-clawd) (MIT) for [T3 Code](https://t3.codes).
 
@@ -8,18 +8,33 @@ Adapted from [`samyin999/busy-clawd`](https://github.com/samyin999/busy-clawd) (
 
 > Fan-made. Not made, endorsed, or supported by Anthropic or T3 / Ping Labs. Clawd and the Claude logo belong to Anthropic.
 
-## Why a native theme (and not a fork)?
+## Hybrid Architecture (Pure-CSS Themes + Update-Proof Startup Plugin)
 
-T3 Code does not have a Claude-Code-style runtime UI plugin API, so patching `app.asar` breaks on every nightly update. Instead, T3 Code has a first-class **Environment Theme System** (`~/.t3/userdata/themes/<id>.json`, `t3 theme set`, and live `CSSStyleSheet.replaceSync()` hot reload).
+`t3-busy-clawd` works in two seamless layers without ever patching or recompiling `app.asar`:
 
-`t3-busy-clawd` compiles authentic pixel-art sprite sheets directly from `samyin999/busy-clawd`'s MIT rendering engine into a single portable T3 Code theme JSON file:
+1. **Pure-CSS Native Themes (zero JS, portable JSONs):** Compiles pixel-art sprite sheets from `samyin999/busy-clawd`'s MIT engine into standalone T3 Code Environment Theme JSON files (`t3-busy-clawd`, `matrix`, `blue-team`, `red-team`, `hacked`) with live `:has()` activity & subagent reactivity.
+2. **Update-Proof Electron Startup Plugin (`install-plugin`):** Installs a tiny user-level launcher shim (`~/.local/bin/t3code-nightly` + `~/.local/share/applications/t3code.desktop`) using `NODE_OPTIONS="--require=..."` (immediately scrubbed before T3 Code spawns child shells). **Never touches `app.asar`**, survives every T3 Code update, uninstalls in one command, and unlocks:
+   - **Works on ALL T3 Code themes** (Stock T3 Code, Ocean, Grove, Iris, Ember, Matrix, Blue/Red Team, Hacked, and custom themes).
+   - **Native "Busy Clawd" tab right inside T3 Code Settings** (Wardrobe & Themes, Ticker & Quips, Hyperspace & Subagents, Animations & FX, Plugin Status).
+   - **Customizable Status Ticker + Live Tokens In/Out** (default inside the bottom composer status bar left of model controls; also supports top-left rim, floating HUD, custom quip entries, and an "Exclude default quips" checkbox).
+   - **Customizable Purple Hyperspace Ultracode & Workflow Visualizer** (default full-chat purple warp starfield + slim agent rail with glowing agent-to-agent interaction beams and flying packets; also supports expandable stage and compact rim ribbon).
+   - **Interactive Canvas Animations & Fun FX** (flying paper planes between Clawd & minis, all 27 rotating upstream idles, 6 silly thinking antics, 9 arrival portals, clickable/pettable Clawd with heart reactions & hover status card, turn-complete pixel confetti/fireworks, live intensity scaling & typing sparks, Matrix digital-rain backdrop, and optional muted-by-default retro sound cues).
 
-- **One file, zero fork, zero app patching** — works on T3 Code Desktop (Linux, macOS, Windows) and Web, and survives updates.
-- **Preserves stock T3 Code colors** in both Dark and Light mode, **or ships with full Cyber Themes** (`blue-team`, `red-team`, `hacked`) and merges onto any custom theme via `--base`.
-- **Real-time pure-CSS `:has()` activity & subagent tracking** — reacts directly to T3 Code's live timeline, composer, and right-hand Subagents panel with no background process needed, showing 1-4 helper minis and automatic swarm overflow management (`5+`) via tiny laptop riders, an animated Swarm Sentinels monitor, and a compact `+N` overflow badge.
-- **Full `busy-clawd` wardrobe + 18 custom Cyber items** — dress Clawd and his 5 helper minis using **65 hats, 61 clothes, 44 accessories, 26 crews (including Blue Team SOC, Red Team Ops, and Hacked / Root Shell), 27 idle antics, and 5 computers**.
-- **Built-in GUI Settings, Wardrobe & Live Subagents Tracker (`t3-busy-clawd gui`)** — T3-Code-styled local settings UI with visual pixel-art grids, live animated composer stage with 0-25 subagent simulator, live SQLite subagent tracker (with top-4 + expandable `+N more` drawers), favorites, live watcher toggle, and 1-click hot-reload straight into T3 Code (works in your browser or right inside T3 Code's side-panel Browser tab).
-- **Optional live companion (`t3-busy-clawd watch`)** — watches local `statev2.sqlite` (read-only, indexed ~4.5 ms queries) and `t3 usage limits` for exact tool classification, exact active subagent counts across nested child threads (even 50-200+ agents), exact `+N (total)` overflow badges, turn-complete celebrations, idle napping, and out-of-usage sleep mode.
+## New Visuals & Native Settings
+
+### Matrix Theme (Terracotta Clawd + Digital Rain + Bottom-Bar Ticker)
+
+![Matrix theme with terracotta Clawd and live ticker](docs/matrix-theme.png)
+
+### Purple Hyperspace Ultracode & Multi-Agent Interactions (Works on All Themes)
+
+![Purple Hyperspace Ultracode visualizer on stock T3 Code](docs/hyperspace-ultracode.png)
+
+![Expandable Purple Hyperspace stage and top-left ticker](docs/hyperspace-stage.png)
+
+### Native Busy Clawd Tab Inside T3 Code Settings
+
+![Native Busy Clawd tab inside T3 Code Settings](docs/native-settings-tab.png)
 
 ## Included themes
 
@@ -28,41 +43,44 @@ T3 Code does not have a Claude-Code-style runtime UI plugin API, so patching `ap
 | Theme | File | Install command | Look |
 | --- | --- | --- | --- |
 | **Busy Clawd** | [`themes/t3-busy-clawd.json`](themes/t3-busy-clawd.json) | `t3 theme set themes/t3-busy-clawd.json` | Stock T3 Code Dark & Light + classic Clawd |
+| **Busy Clawd: Matrix** | [`themes/matrix.json`](themes/matrix.json) | `t3 theme set themes/matrix.json` | Pitch-black + clean phosphor green + classic terracotta Clawd (`#d97757`) in Matrix Coat + Shades + toggleable digital rain |
 | **Busy Clawd: Blue Team** | [`themes/blue-team.json`](themes/blue-team.json) | `t3 theme set themes/blue-team.json` | Deep SOC midnight-navy & electric cyan + SOC headset Clawd & analyst minis |
 | **Busy Clawd: Red Team** | [`themes/red-team.json`](themes/red-team.json) | `t3 theme set themes/red-team.json` | Stealth obsidian-crimson & scarlet + operator shades Clawd & red-team minis |
-| **Busy Clawd: Hacked** | [`themes/hacked.json`](themes/hacked.json) | `t3 theme set themes/hacked.json` | Breached phosphor-green CRT scanlines + matrix-green skeleton Clawd with pixel-glitch frames |
+| **Busy Clawd: Hacked** | [`themes/hacked.json`](themes/hacked.json) | `t3 theme set themes/hacked.json` | Breached phosphor-green CRT scanlines + matrix-green Clawd with pixel-glitch frames |
 
-All four themes include both Dark and Light variants.
+All five themes include both Dark and Light variants.
 
 ## Quick install
 
-### Option 1: Single-file install (no Node required)
-
-1. Download any JSON from [`themes/`](themes/) (`t3-busy-clawd.json`, `blue-team.json`, `red-team.json`, or `hacked.json`).
-2. Install via CLI:
-   ```sh
-   t3 theme set themes/t3-busy-clawd.json
-   # or:
-   t3 theme set themes/blue-team.json
-   t3 theme set themes/red-team.json
-   t3 theme set themes/hacked.json
-   ```
-   **Or in the T3 Code app:** open **Settings -> Appearance -> Add a theme**, drop the JSON file in, and pick the theme.
-
-### Option 2: Clone and install with the Wardrobe CLI (Node.js >= 18, zero npm dependencies)
+### Option 1: Full Plugin + All 5 Themes (Recommended)
 
 ```sh
 git clone https://github.com/Moriz82/t3-busy-clawd.git
 cd t3-busy-clawd
 
-# Install all 4 themes into T3 Code's Appearance picker at once
+# 1. Install all 5 themes (including Matrix, Blue Team, Red Team, Hacked)
 node bin/t3-busy-clawd.mjs install --preset all
 
-# Or install and activate one directly
-node bin/t3-busy-clawd.mjs install --preset blue-team
-node bin/t3-busy-clawd.mjs install --preset red-team
-node bin/t3-busy-clawd.mjs install --preset hacked
+# 2. Install the update-proof Electron startup hook (mounts native Settings -> Busy Clawd tab + all-theme visuals)
+node bin/t3-busy-clawd.mjs install-plugin
+
+# Restart T3 Code (or run directly anytime without installing the wrapper):
+node bin/t3-busy-clawd.mjs launch
 ```
+
+### Option 2: Single-file pure-CSS theme install (no Node required)
+
+1. Download any JSON from [`themes/`](themes/) (`t3-busy-clawd.json`, `matrix.json`, `blue-team.json`, `red-team.json`, or `hacked.json`).
+2. Install via CLI:
+   ```sh
+   t3 theme set themes/matrix.json
+   # or:
+   t3 theme set themes/t3-busy-clawd.json
+   t3 theme set themes/blue-team.json
+   t3 theme set themes/red-team.json
+   t3 theme set themes/hacked.json
+   ```
+   **Or in the T3 Code app:** open **Settings -> Appearance -> Add a theme**, drop the JSON file in, and pick the theme.
 
 ## What Clawd acts out
 
@@ -195,12 +213,10 @@ node bin/t3-busy-clawd.mjs watch
 ## Removing
 
 ```sh
-t3 theme set t3-code
-```
+# Remove the update-proof startup hook (if installed)
+node bin/t3-busy-clawd.mjs uninstall-plugin
 
-Or with the CLI (reverts to stock and deletes the theme JSON):
-
-```sh
+# Revert to the stock T3 Code theme
 node bin/t3-busy-clawd.mjs uninstall
 ```
 

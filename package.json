@@ -32,7 +32,7 @@
     "install-all": "node bin/t3-busy-clawd.mjs install --preset all",
     "watch": "node bin/t3-busy-clawd.mjs watch",
     "test": "node --test test/*.test.mjs",
-    "bundle-engine": "bun build vendor/busy-clawd/entry.ts --target=node --format=esm --outfile=src/vendor-engine.mjs"
+    "bundle-engine": "bun build vendor/busy-clawd/entry.ts --target=node --format=esm --outfile=src/vendor-engine.mjs && bun build src/vendor-browser-entry.mjs --target=browser --format=iife --minify --outfile=src/vendor-engine-browser.js && bun build src/renderer/index.js --target=browser --format=iife --minify --outfile=src/t3-renderer-plugin.js"
   },
   "keywords": [
     "t3-code",

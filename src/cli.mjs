@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { startGuiServer } from './gui.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
+import { getPluginHookStatus, installPluginHook, launchT3WithPlugin, uninstallPluginHook } from './plugin-install.mjs'
 import { renderPreviewHtml } from './preview.mjs'
 import { ALL_CREWS, MAX_MINIS, MINIS_OVERFLOW_MODES, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
 import { buildTheme } from './theme.mjs'
@@ -16,15 +17,20 @@ USAGE
   t3-busy-clawd <command> [options]
 
 COMMANDS
-  gui         Launch the local T3-Code-styled Settings & Wardrobe GUI (http://127.0.0.1:4193)
-  install     Build and install t3-busy-clawd (or a cyber preset / all presets) into T3 Code
-  build       Generate a standalone T3 Code theme JSON file
-  wardrobe    List all available presets, crews, hats, clothes, accessories, idles, and FX
-  preview     Generate a self-contained HTML preview page
-  subagents   Inspect currently tracked active & recent subagents from local statev2.sqlite
-  watch       Run optional live companion watcher (reads local statev2.sqlite for exact tool,
-              exact subagent count + swarm overflow badge, turn-complete celebration, and sleep)
-  uninstall   Revert T3 Code to the stock theme and remove the installed theme file
+  gui               Launch the local T3-Code-styled Settings & Wardrobe GUI (http://127.0.0.1:4193)
+  install           Build and install t3-busy-clawd (or matrix / blue-team / red-team / hacked / all) into T3 Code
+  install-plugin    Install the update-proof Electron startup hook (mounts native Busy Clawd tab inside T3 Settings,
+                    status ticker + tokens, purple hyperspace workflows, and animations across ALL themes)
+  uninstall-plugin  Remove the user-level Electron startup hook wrapper
+  plugin-status     Show whether the update-proof Electron startup hook is installed
+  launch            Launch T3 Code directly with the Busy Clawd plugin hook attached
+  build             Generate a standalone T3 Code theme JSON file
+  wardrobe          List all available presets, crews, hats, clothes, accessories, idles, and FX
+  preview           Generate a self-contained HTML preview page
+  subagents         Inspect currently tracked active & recent subagents from local statev2.sqlite
+  watch             Run optional live companion watcher (reads local statev2.sqlite for exact tool,
+                    exact subagent count + swarm overflow badge, turn-complete celebration, and sleep)
+  uninstall         Revert T3 Code to the stock theme and remove the installed theme file
 
 THEME & WARDROBE OPTIONS (install, build, preview)
   --preset <name>         Full preset: ${Object.keys(THEME_PRESETS).join(', ')}, or "all" (install/build)
@@ -59,12 +65,11 @@ GUI OPTIONS
   --no-open               Do not automatically open the browser
 
 EXAMPLES
-  t3-busy-clawd gui
-  t3-busy-clawd install
-  t3-busy-clawd install --preset blue-team
-  t3-busy-clawd install --preset red-team
-  t3-busy-clawd install --preset hacked
+  t3-busy-clawd install-plugin
+  t3-busy-clawd install --preset matrix
   t3-busy-clawd install --preset all
+  t3-busy-clawd gui
+  t3-busy-clawd launch
   t3-busy-clawd install --crew blueTeam
   t3-busy-clawd install --hat glitchHood --clothes matrixCoat --accessory hackedMask
   t3-busy-clawd build --base ./t3-clawd.json --out ./t3-clawd-with-busy-clawd.json
@@ -211,6 +216,54 @@ export async function runCli(argv = process.argv.slice(2)) {
     }
     process.on('SIGINT', shutdown)
     process.on('SIGTERM', shutdown)
+    return
+  }
+
+  if (command === 'install-plugin') {
+    const res = installPluginHook({ systemBin: opts['t3-bin'] })
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2))
+      return
+    }
+    console.log(`Installed update-proof T3 Code startup hook (app.asar untouched):`)
+    console.log(`  Wrapper : ${res.wrapperBin}`)
+    if (res.desktopOverride) console.log(`  Desktop : ${res.desktopOverride}`)
+    console.log(`  Hook    : ${res.hookScript}`)
+    console.log(`Restart T3 Code to load the native Settings -> Busy Clawd tab, ticker, purple hyperspace, and universal FX.`)
+    return
+  }
+
+  if (command === 'uninstall-plugin') {
+    const res = uninstallPluginHook()
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2))
+      return
+    }
+    if (res.removed.length === 0) {
+      console.log('No Busy Clawd startup hook files were installed.')
+    } else {
+      for (const f of res.removed) console.log(`Removed ${f}`)
+      console.log('Startup hook cleanly uninstalled. Restart T3 Code to revert.')
+    }
+    return
+  }
+
+  if (command === 'plugin-status') {
+    const st = getPluginHookStatus()
+    if (opts.json) {
+      console.log(JSON.stringify(st, null, 2))
+      return
+    }
+    console.log(`Busy Clawd Electron Plugin Hook: ${st.installed ? 'INSTALLED (update-proof)' : 'NOT INSTALLED'}`)
+    console.log(`  Wrapper : ${st.paths.wrapperBin} (${st.wrapperInstalled ? 'active' : 'missing'})`)
+    console.log(`  Desktop : ${st.paths.desktopOverride} (${st.desktopInstalled ? 'active' : 'missing'})`)
+    console.log(`  Target  : ${st.systemBin || '(not detected)'}`)
+    return
+  }
+
+  if (command === 'launch') {
+    const res = launchT3WithPlugin({ systemBin: opts['t3-bin'] })
+    console.log(`Launched T3 Code (pid=${res.pid}) with Busy Clawd plugin hook attached.`)
     return
   }
 

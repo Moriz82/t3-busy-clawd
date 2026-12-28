@@ -32,3 +32,6 @@ export { BLUE, CLAY, GOLD, GRAY, GREEN, INK, INSET, LEFT, LINE, MINT, PALE, PAPE
 export { STILL_PAGE } from './hooks/nap'
 export { ROUND } from './hooks/cases'
 export { SWARM, swarmOf } from './hooks/swarm'
+export { ARRIVALS, arrive } from './hooks/arrivals'
+export { SILLIES } from './hooks/thoughts'
+export { READS, fliesFor, landsAt, opensAt, thrownFrom } from './hooks/mail'

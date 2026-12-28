@@ -307,6 +307,8 @@ export function buildBusyClawdCss({
 
   lines.push(
     `@media (prefers-reduced-motion:reduce){${ANCHOR}::before,${ANCHOR}::after{animation:none!important}}`,
+    /* Yield cleanly to the live Canvas overlay when the update-proof Electron plugin is active */
+    `:root[data-t3bc-plugin="1"] ${ANCHOR}::before,:root[data-t3bc-plugin="1"] ${ANCHOR}::after,:root[data-t3bc-plugin="1"] ${BADGE_ANCHOR}{display:none!important}`,
   )
 
   lines.push(formatLiveOverrideBlock(liveOverride, { maxMinis: safeMaxMinis, overflowMode: safeOverflow, swarmRow }))

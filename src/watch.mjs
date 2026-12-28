@@ -352,6 +352,412 @@ export async function readSubagentsSnapshot({ baseDir, recentThreadLimit = 30 } 
   }
 }
 
+function readActiveThemeId(userdataDir) {
+  try {
+    const settingsPath = join(userdataDir, 'settings.json')
+    if (!existsSync(settingsPath)) return null
+    const parsed = JSON.parse(readFileSync(settingsPath, 'utf8'))
+    return typeof parsed?.defaultTheme === 'string' ? parsed.defaultTheme : null
+  } catch {
+    return null
+  }
+}
+
+function extractTokenMetrics(db, threadId) {
+  const out = {
+    inputTokens: null,
+    outputTokens: null,
+    cachedInputTokens: null,
+    usedTokens: null,
+    maxTokens: null,
+    reasoningOutputTokens: null,
+    provider: null,
+    model: null,
+    source: null,
+  }
+  if (!threadId) return out
+
+  try {
+    const turns = db
+      .prepare(
+        `SELECT status, payload_json
+         FROM orchestration_v2_projection_provider_turns
+         WHERE thread_id = ?
+         ORDER BY ordinal DESC LIMIT 6`,
+      )
+      .all(threadId)
+
+    for (const row of turns) {
+      let payload = null
+      try {
+        payload = JSON.parse(row.payload_json || 'null')
+      } catch {}
+      if (!payload) continue
+      if (!out.model && typeof payload.model === 'string') out.model = payload.model
+      const u = payload.tokenUsage || payload.turnTokenUsage || null
+      if (u && typeof u === 'object') {
+        if (typeof u.inputTokens === 'number') out.inputTokens = u.inputTokens
+        if (typeof u.outputTokens === 'number') out.outputTokens = u.outputTokens
+        if (typeof u.cachedInputTokens === 'number') out.cachedInputTokens = u.cachedInputTokens
+        if (typeof u.usedTokens === 'number') out.usedTokens = u.usedTokens
+        if (typeof u.maxTokens === 'number') out.maxTokens = u.maxTokens
+        if (typeof u.reasoningOutputTokens === 'number') out.reasoningOutputTokens = u.reasoningOutputTokens
+        out.source = 'provider_turn'
+        if (out.inputTokens !== null || out.outputTokens !== null || out.usedTokens !== null) break
+      }
+    }
+  } catch {}
+
+  try {
+    const pThreads = db
+      .prepare(
+        `SELECT provider, payload_json
+         FROM orchestration_v2_projection_provider_threads
+         WHERE thread_id = ?
+         ORDER BY updated_at DESC LIMIT 3`,
+      )
+      .all(threadId)
+
+    for (const row of pThreads) {
+      if (!out.provider && row.provider) out.provider = row.provider
+      let payload = null
+      try {
+        payload = JSON.parse(row.payload_json || 'null')
+      } catch {}
+      const ctx = payload?.contextUsage
+      if (ctx && typeof ctx === 'object') {
+        if (out.usedTokens === null && typeof ctx.usedTokens === 'number') out.usedTokens = ctx.usedTokens
+        if (out.maxTokens === null && typeof ctx.maxTokens === 'number') out.maxTokens = ctx.maxTokens
+        if (out.inputTokens === null && typeof ctx.inputTokens === 'number') out.inputTokens = ctx.inputTokens
+        if (out.outputTokens === null && typeof ctx.outputTokens === 'number') out.outputTokens = ctx.outputTokens
+        if (out.cachedInputTokens === null && typeof ctx.cachedInputTokens === 'number') {
+          out.cachedInputTokens = ctx.cachedInputTokens
+        }
+        if (!out.source) out.source = 'context_usage'
+        break
+      }
+    }
+  } catch {}
+
+  return out
+}
+
+function queryWorkflowsAndInteractions(db, rootThreadId, subSnap) {
+  const workflows = []
+  const interactions = []
+
+  try {
+    const runs = db
+      .prepare(
+        `SELECT run_id, workflow, title, status, detail, started_at, updated_at
+         FROM workflow_runs
+         WHERE ended_at IS NULL OR status IN ('running', 'waiting', 'pending')
+         ORDER BY updated_at DESC LIMIT 6`,
+      )
+      .all()
+
+    const stmtSteps = db.prepare(
+      `SELECT name, kind, status, detail, thread_id, said, started_at, ended_at
+       FROM workflow_steps
+       WHERE run_id = ?
+       ORDER BY started_at ASC LIMIT 24`,
+    )
+
+    for (const r of runs) {
+      const steps = stmtSteps.all(r.run_id).map(s => ({
+        name: s.name,
+        kind: s.kind,
+        status: s.status,
+        detail: s.detail ? String(s.detail).slice(0, 100) : null,
+        threadId: s.thread_id || null,
+        said: s.said ? String(s.said).slice(0, 120) : null,
+        startedAt: s.started_at || null,
+        endedAt: s.ended_at || null,
+      }))
+      workflows.push({
+        runId: r.run_id,
+        workflow: r.workflow,
+        title: r.title || r.workflow,
+        status: r.status,
+        detail: r.detail ? String(r.detail).slice(0, 120) : null,
+        startedAt: r.started_at || null,
+        steps,
+      })
+      for (const s of steps) {
+        if (s.status === 'running' || s.status === 'waiting') {
+          interactions.push({
+            id: `wf-step:${r.run_id}:${s.name}`,
+            from: 'coordinator',
+            to: s.threadId || s.name,
+            kind: 'workflow_step',
+            label: s.name,
+            ts: s.startedAt || r.updated_at || new Date().toISOString(),
+          })
+        }
+      }
+    }
+
+    const mailRows = db
+      .prepare(
+        `SELECT signal_id, address, value_json, sender_json
+         FROM workflow_mail
+         ORDER BY rowid DESC LIMIT 12`,
+      )
+      .all()
+
+    for (const m of mailRows) {
+      let sender = 'workflow'
+      try {
+        const parsed = JSON.parse(m.sender_json || '{}')
+        sender = parsed.name || parsed.threadId || parsed.step || 'workflow'
+      } catch {}
+      interactions.push({
+        id: `wf-mail:${m.signal_id}`,
+        from: String(sender),
+        to: String(m.address || 'agent'),
+        kind: 'mail',
+        label: 'mail',
+        ts: new Date().toISOString(),
+      })
+    }
+  } catch {}
+
+  // Also synthesize live parent <-> subagent delegation / message edges so Purple Hyperspace
+  // and flying paper planes light up during subagent swarms as well as formal workflows.
+  const activeSubs = subSnap?.activeSubagents || []
+  for (const s of activeSubs.slice(0, 16)) {
+    const parent = s.threadId === rootThreadId ? 'coordinator' : s.threadId
+    interactions.push({
+      id: `sub:${s.id}:${s.status}`,
+      from: parent,
+      to: s.id,
+      kind: s.status === 'waiting' ? 'waiting' : 'delegate',
+      label: s.title.slice(0, 32),
+      ts: s.updatedAt || s.startedAt || new Date().toISOString(),
+    })
+  }
+
+  // Recent inter-agent messages / tool dispatches on the focal thread
+  if (rootThreadId) {
+    try {
+      const recentTools = db
+        .prepare(
+          `SELECT item_id, type, status, payload_json, updated_at
+           FROM orchestration_v2_projection_turn_items
+           WHERE thread_id = ?
+           ORDER BY ordinal DESC LIMIT 8`,
+        )
+        .all(rootThreadId)
+
+      for (const item of recentTools) {
+        if (item.type !== 'dynamic_tool' && item.type !== 'subagent') continue
+        let toolName = item.type
+        try {
+          const p = JSON.parse(item.payload_json || '{}')
+          toolName = p.toolName || p.name || p.title || item.type
+        } catch {}
+        if (/send_message|delegate|subagent|swarm|workflow/i.test(String(toolName))) {
+          interactions.push({
+            id: `tool:${item.item_id}`,
+            from: 'coordinator',
+            to: activeSubs[0]?.id || 'subagent',
+            kind: /send_message/i.test(String(toolName)) ? 'message' : 'delegate',
+            label: String(toolName).slice(0, 32),
+            ts: item.updated_at || new Date().toISOString(),
+          })
+        }
+      }
+    } catch {}
+  }
+
+  return { workflows, interactions: interactions.slice(0, 24) }
+}
+
+/**
+ * Fast indexed (<5ms) telemetry snapshot powering the live Electron plugin:
+ * scene, tool label, tokens in/out + context usage, active subagents, workflows, and agent interactions.
+ */
+export function queryLiveTelemetry(db, { threadId = null, userdataDir = null } = {}) {
+  const activeRuns = db
+    .prepare(
+      `SELECT run_id, thread_id, provider, status, requested_at
+       FROM orchestration_v2_projection_runs
+       WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')`,
+    )
+    .all()
+
+  const nonQueuedRuns = activeRuns.filter(r => r.status !== 'queued')
+  nonQueuedRuns.sort((a, b) => String(b.requested_at || '').localeCompare(String(a.requested_at || '')))
+
+  let focalThreadId = threadId || nonQueuedRuns[0]?.thread_id || null
+  if (!focalThreadId) {
+    const latest = db
+      .prepare(
+        `SELECT thread_id FROM orchestration_v2_projection_threads
+         WHERE deleted_at IS NULL AND archived_at IS NULL
+         ORDER BY updated_at DESC LIMIT 1`,
+      )
+      .get()
+    focalThreadId = latest?.thread_id || null
+  }
+
+  const threadRun = nonQueuedRuns.find(r => r.thread_id === focalThreadId) || null
+  const globalRun = nonQueuedRuns[0] || null
+  const activeRun = threadRun || (!threadId ? globalRun : null)
+
+  const subSnap = querySubagentsSnapshot(db, { recentThreadLimit: 24, includeRecent: false })
+  const threadSubCount = focalThreadId ? countActiveSubagentsForThread(db, focalThreadId) : subSnap.activeCount
+  const effectiveSubCount = threadId ? threadSubCount : Math.max(threadSubCount, subSnap.activeCount)
+
+  let scene = 'idle'
+  let toolLabel = 'Standing by'
+  let working = false
+  let startedAt = activeRun?.requested_at || null
+
+  if (focalThreadId) {
+    const pendingReqs =
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n
+           FROM orchestration_v2_projection_runtime_requests
+           WHERE thread_id = ? AND status = 'pending'`,
+        )
+        .get(focalThreadId)?.n ?? 0
+
+    const liveItem = db
+      .prepare(
+        `SELECT type, status, payload_json, updated_at
+         FROM orchestration_v2_projection_turn_items
+         WHERE thread_id = ? AND status IN ('pending', 'running', 'waiting')
+         ORDER BY ordinal DESC LIMIT 1`,
+      )
+      .get(focalThreadId)
+
+    const lastItem =
+      liveItem ||
+      db
+        .prepare(
+          `SELECT type, status, payload_json, updated_at
+           FROM orchestration_v2_projection_turn_items
+           WHERE thread_id = ?
+           ORDER BY ordinal DESC LIMIT 1`,
+        )
+        .get(focalThreadId)
+
+    if (pendingReqs > 0) {
+      working = true
+      scene = 'shielded'
+      toolLabel = 'Waiting for approval'
+    } else if (activeRun || liveItem) {
+      working = true
+      scene = mapTurnItemToScene(lastItem)
+      if (effectiveSubCount > 4 && (scene === 'think' || scene === 'idle' || scene === 'team')) {
+        scene = 'swarm'
+      } else if (effectiveSubCount > 0 && (scene === 'think' || scene === 'idle')) {
+        scene = 'team'
+      }
+      if (lastItem?.type === 'dynamic_tool') {
+        try {
+          const p = JSON.parse(lastItem.payload_json || '{}')
+          toolLabel = String(p.toolName || p.name || p.tool || 'Running tool').slice(0, 48)
+        } catch {
+          toolLabel = 'Running tool'
+        }
+      } else {
+        const labels = {
+          think: 'Thinking',
+          command: 'Running command',
+          code: 'Editing code',
+          read: 'Reading files',
+          web: 'Searching web',
+          reply: 'Writing reply',
+          mouse: 'Using desktop',
+          team: `Orchestrating ${Math.max(1, effectiveSubCount)} agent${effectiveSubCount === 1 ? '' : 's'}`,
+          swarm: `Swarming ${effectiveSubCount} agents`,
+          compact: 'Compacting context',
+          shielded: 'Waiting for approval',
+          stuck: 'Retrying',
+          plan: 'Drafting plan',
+        }
+        toolLabel = labels[scene] || 'Working'
+      }
+    } else if (effectiveSubCount > 0) {
+      working = true
+      scene = effectiveSubCount > 4 ? 'swarm' : 'team'
+      toolLabel = `${effectiveSubCount} background subagent${effectiveSubCount === 1 ? '' : 's'}`
+      startedAt = subSnap.activeSubagents[0]?.startedAt || null
+    }
+  }
+
+  const tokens = extractTokenMetrics(db, focalThreadId)
+  const { workflows, interactions } = queryWorkflowsAndInteractions(db, focalThreadId, subSnap)
+
+  // Activity intensity 0..1 used for typing sparks, glow, and hyperspace warp speed scaling
+  const rawIntensity =
+    (working ? 0.35 : 0) +
+    Math.min(0.4, effectiveSubCount * 0.08) +
+    Math.min(0.25, workflows.length * 0.25) +
+    Math.min(0.2, nonQueuedRuns.length * 0.1)
+  const activityIntensity = Math.max(0, Math.min(1, Number(rawIntensity.toFixed(2))))
+
+  const activeThemeId = userdataDir ? readActiveThemeId(userdataDir) : null
+
+  return {
+    available: true,
+    timestamp: new Date().toISOString(),
+    threadId: focalThreadId,
+    working,
+    scene,
+    toolLabel,
+    startedAt,
+    activeRunCount: nonQueuedRuns.length,
+    activeSubagentCount: effectiveSubCount,
+    totalActiveSubagents: subSnap.activeCount,
+    subagentCounts: subSnap.counts,
+    activeSubagents: subSnap.activeSubagents.slice(0, 24),
+    tokens,
+    workflows,
+    interactions,
+    activityIntensity,
+    activeThemeId,
+  }
+}
+
+export async function readLiveTelemetrySnapshot({ baseDir, threadId = null } = {}) {
+  const userdataDir = resolveT3UserdataDir(baseDir)
+  const dbPath = join(userdataDir, 'statev2.sqlite')
+  if (!existsSync(dbPath)) {
+    return {
+      available: false,
+      reason: `T3 Code database not found at ${dbPath}`,
+      threadId,
+      working: false,
+      scene: 'idle',
+      toolLabel: 'Standing by',
+      startedAt: null,
+      activeRunCount: 0,
+      activeSubagentCount: 0,
+      totalActiveSubagents: 0,
+      subagentCounts: { active: 0, running: 0, waiting: 0, pending: 0, completedRecent: 0, failedRecent: 0 },
+      activeSubagents: [],
+      tokens: { inputTokens: null, outputTokens: null, cachedInputTokens: null, usedTokens: null, maxTokens: null },
+      workflows: [],
+      interactions: [],
+      activityIntensity: 0,
+      activeThemeId: readActiveThemeId(userdataDir),
+    }
+  }
+  const { DatabaseSync } = await import('node:sqlite')
+  const db = new DatabaseSync(dbPath, { readOnly: true })
+  try {
+    return queryLiveTelemetry(db, { threadId, userdataDir })
+  } finally {
+    try {
+      db.close()
+    } catch {}
+  }
+}
+
 /**
  * Create a reusable live-watcher controller (shared by CLI `watch` and GUI embedded watcher).
  */

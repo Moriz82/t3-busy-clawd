@@ -1,12 +1,14 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { loadConfig, saveConfig } from './config.mjs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { DEFAULT_QUIPS, HYPERSPACE_STYLES, HYPERSPACE_TRIGGERS, MATRIX_RAIN_MODES, TICKER_PLACEMENTS, loadConfig, saveConfig } from './config.mjs'
 import { CYBER_ITEM_META, registerCyberWardrobe } from './cyber-wardrobe.mjs'
 import { renderGuiHtml } from './gui-html.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
+import { getPluginHookStatus, installPluginHook, uninstallPluginHook } from './plugin-install.mjs'
 import { encodePng, parseHexColor } from './png.mjs'
 import { ALL_CREWS, CUSTOM_CREWS, MAX_MINIS, MINIS_OVERFLOW_MODES, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
 import { buildTheme } from './theme.mjs'
@@ -14,14 +16,17 @@ import { COMPUTERS, HEIGHT, IDLES, MOST_HELPERS, THERE_IS, WARDROBE, WIDTH, comp
 import {
   computeSubagentDisplay,
   createLiveWatcherController,
+  readLiveTelemetrySnapshot,
   readSubagentsSnapshot,
   resolveT3Binary,
   resolveT3UserdataDir,
 } from './watch.mjs'
 
+const __dirname = dirname(fileURLToPath(import.meta.url))
 registerCyberWardrobe()
 
 const CYBER_CREW_CATEGORY = {
+  matrix: 'matrix',
   blueTeam: 'blue-team',
   redTeam: 'red-team',
   hacked: 'hacked',
@@ -73,6 +78,11 @@ export function buildCatalog() {
     fx: SPRITE_FX,
     overflowModes: MINIS_OVERFLOW_MODES,
     maxMinisLimit: MAX_MINIS,
+    defaultQuips: DEFAULT_QUIPS,
+    tickerPlacements: TICKER_PLACEMENTS,
+    hyperspaceStyles: HYPERSPACE_STYLES,
+    hyperspaceTriggers: HYPERSPACE_TRIGGERS,
+    matrixRainModes: MATRIX_RAIN_MODES,
   }
 }
 
@@ -198,9 +208,19 @@ function readJsonBody(req) {
   })
 }
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+}
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data)
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+  res.writeHead(status, {
+    ...CORS_HEADERS,
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  })
   res.end(body)
 }
 
@@ -221,6 +241,18 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
   const thumbCache = new Map()
   const watcher = createLiveWatcherController({ baseDir })
   const html = renderGuiHtml()
+  const sseClients = new Set()
+
+  const broadcastConfig = cfg => {
+    const payload = `event: config\ndata: ${JSON.stringify(cfg)}\n\n`
+    for (const client of sseClients) {
+      try {
+        client.write(payload)
+      } catch {
+        sseClients.delete(client)
+      }
+    }
+  }
 
   const getThumb = key => {
     if (thumbCache.has(key)) return thumbCache.get(key)
@@ -235,16 +267,84 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url || '/', `http://${host}:${port}`)
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, CORS_HEADERS)
+        res.end()
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/') {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+        res.writeHead(200, { ...CORS_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
         res.end(html)
         return
+      }
+      if (req.method === 'GET' && url.pathname === '/api/health') {
+        return sendJson(res, 200, { ok: true, service: 't3-busy-clawd' })
       }
       if (req.method === 'GET' && url.pathname === '/api/catalog') {
         return sendJson(res, 200, catalog)
       }
       if (req.method === 'GET' && url.pathname === '/api/state') {
-        return sendJson(res, 200, { config: loadConfig(), watcher: watcher.status() })
+        return sendJson(res, 200, {
+          config: loadConfig(),
+          watcher: watcher.status(),
+          pluginHook: getPluginHookStatus(),
+        })
+      }
+      if (req.method === 'GET' && url.pathname === '/api/config') {
+        return sendJson(res, 200, loadConfig())
+      }
+      if (req.method === 'POST' && url.pathname === '/api/config') {
+        const cfg = saveConfig(await readJsonBody(req))
+        broadcastConfig(cfg)
+        return sendJson(res, 200, { ok: true, config: cfg })
+      }
+      if (req.method === 'GET' && url.pathname === '/api/events') {
+        res.writeHead(200, {
+          ...CORS_HEADERS,
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+        })
+        res.write(`event: config\ndata: ${JSON.stringify(loadConfig())}\n\n`)
+        sseClients.add(res)
+        req.on('close', () => sseClients.delete(res))
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/api/telemetry') {
+        const threadId = url.searchParams.get('threadId') || null
+        const cfg = loadConfig()
+        const snap = await readLiveTelemetrySnapshot({ baseDir, threadId })
+        const display = computeSubagentDisplay({
+          activeCount: snap.activeSubagentCount,
+          maxMinis: cfg.maxMinis,
+          overflowMode: cfg.overflowMode,
+        })
+        return sendJson(res, 200, { ...snap, display })
+      }
+      if (req.method === 'GET' && url.pathname === '/api/plugin-status') {
+        return sendJson(res, 200, getPluginHookStatus())
+      }
+      if (req.method === 'POST' && url.pathname === '/api/plugin-hook') {
+        const body = await readJsonBody(req)
+        const result =
+          body.action === 'uninstall'
+            ? uninstallPluginHook()
+            : installPluginHook({ systemBin: body.systemBin })
+        return sendJson(res, 200, result)
+      }
+      if (req.method === 'GET' && url.pathname === '/assets/vendor-engine-browser.js') {
+        const assetPath = resolve(__dirname, 'vendor-engine-browser.js')
+        if (!existsSync(assetPath)) return sendJson(res, 404, { error: 'Browser engine bundle missing' })
+        res.writeHead(200, { ...CORS_HEADERS, 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=3600' })
+        res.end(readFileSync(assetPath))
+        return
+      }
+      if (req.method === 'GET' && url.pathname === '/assets/t3-renderer-plugin.js') {
+        const assetPath = resolve(__dirname, 't3-renderer-plugin.js')
+        if (!existsSync(assetPath)) return sendJson(res, 404, { error: 'Renderer plugin script missing' })
+        res.writeHead(200, { ...CORS_HEADERS, 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' })
+        res.end(readFileSync(assetPath))
+        return
       }
       if (req.method === 'GET' && url.pathname === '/api/subagents') {
         const cfg = loadConfig()
@@ -260,7 +360,7 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         const key = url.pathname.slice('/api/thumbs/'.length)
         const png = getThumb(key)
         if (!png) return sendJson(res, 404, { error: 'Unknown thumb sheet' })
-        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' })
+        res.writeHead(200, { ...CORS_HEADERS, 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600' })
         res.end(png)
         return
       }
@@ -279,6 +379,7 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
       }
       if (req.method === 'POST' && url.pathname === '/api/apply') {
         const cfg = saveConfig(await readJsonBody(req))
+        broadcastConfig(cfg)
         const themeId = /^[a-z0-9][a-z0-9-]*$/.test(cfg.themeId || '') ? cfg.themeId : 't3-busy-clawd'
         const { theme, stats } = buildTheme(configToBuildOptions(cfg))
         const userdataDir = resolveT3UserdataDir(baseDir)
@@ -300,6 +401,20 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
           writeFileSync(join(themesDir, `${themeId}.json`), JSON.stringify(theme, null, 2) + '\n', 'utf8')
         }
         return sendJson(res, 200, { ok: true, themeId, name: theme.name, stats })
+      }
+      if (req.method === 'POST' && url.pathname === '/api/activate-theme') {
+        const { themeId } = await readJsonBody(req)
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(themeId || '')) {
+          return sendJson(res, 400, { error: 'Invalid themeId' })
+        }
+        const t3Bin = resolveT3Binary()
+        if (t3Bin) {
+          const args = ['theme', 'set']
+          if (baseDir) args.push('--base-dir', baseDir)
+          args.push(themeId)
+          execFileSync(t3Bin, args, { stdio: 'ignore' })
+        }
+        return sendJson(res, 200, { ok: true, themeId })
       }
       if (req.method === 'POST' && url.pathname === '/api/export') {
         const cfg = await readJsonBody(req)
@@ -362,6 +477,12 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         close: () =>
           new Promise(done => {
             watcher.stop()
+            for (const client of sseClients) {
+              try {
+                client.end()
+              } catch {}
+            }
+            sseClients.clear()
             server.close(() => done())
           }),
       })

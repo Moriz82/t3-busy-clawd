@@ -3910,7 +3910,10 @@ var plane = (x, y, rows) => {
   picture2(x, y, rows, { "#": PAPER, l: LINE });
 };
 var LETS_GO = 4;
+var fliesFor = (place) => 7.5 + place * 1.2;
 var landsAt = ({ flies }) => LETS_GO + flies;
+var opensAt = (one) => landsAt(one) + (one.isDiving ? 2 : 1.5);
+var thrownFrom = ({ stub: [x, y] }, isRight) => [x + (isRight ? 8 : 0) - 9, y - 5];
 var flying = (one, place, room) => {
   const { t, from, isDiving, fallen = 0 } = one;
   const his = room * HELPER_WIDTH + LEFT;
@@ -6914,6 +6917,7 @@ var packOfTeam = (id) => hisOr(id, BASIC_TEAMS.includes(id));
 var packOfThing = (slot, id) => hisOr(id, basicThings().has(`${slot}/${id}`));
 export {
   ACCESSORIES,
+  ARRIVALS,
   BLUE,
   CHEER,
   CLAY,
@@ -6944,8 +6948,10 @@ export {
   PAPER,
   PER_COLUMN,
   PER_ROW,
+  READS,
   RED,
   ROUND2 as ROUND,
+  SILLIES,
   SPARKS,
   STANDS_UP,
   STILL_PAGE,
@@ -6953,9 +6959,11 @@ export {
   THERE_IS,
   WARDROBE,
   WIDTH,
+  arrive,
   computerAt,
   edge,
   everyoneFrom,
+  fliesFor,
   frame,
   handsRest,
   isAtComputer,
@@ -6963,7 +6971,9 @@ export {
   isFromRight,
   isScreenAct,
   isSitting,
+  landsAt,
   onFront,
+  opensAt,
   packOfTeam,
   packOfThing,
   paint,
@@ -6974,5 +6984,6 @@ export {
   restOf,
   roundAt,
   swarmOf,
+  thrownFrom,
   within
 };
