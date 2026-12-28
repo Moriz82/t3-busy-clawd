@@ -177,13 +177,14 @@ const PLUGIN_CSS = `
   user-select: none;
   transition: color 180ms, border-color 180ms, background-color 180ms, opacity 180ms;
 }
-.t3bc-ticker[data-placement="bottom-bar"] {
-  flex: 0 1 auto;
-  height: 26px;
-  padding: 0 8px;
-  margin-right: 6px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--secondary, #16161c) 76%, transparent);
+.t3bc-ticker[data-placement="below-bar"] {
+  display: inline-flex;
+  height: 24px;
+  padding: 0 9px;
+  margin-top: 6px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card, #111114) 88%, transparent);
   border: 1px solid color-mix(in srgb, var(--border, #26262f) 85%, transparent);
 }
 .t3bc-ticker[data-placement="top-left"] {
@@ -801,7 +802,7 @@ function bootBusyClawdRenderer() {
     showMinis: true,
     maxMinis: 4,
     overflowMode: 'swarm',
-    ticker: { enabled: true, placement: 'bottom-bar', showTokens: true, showElapsed: true, rotateSec: 4.5, excludeDefaults: false, customQuips: [] },
+    ticker: { enabled: true, placement: 'top-left', showTokens: true, showElapsed: true, rotateSec: 4.5, excludeDefaults: false, customQuips: [] },
     hyperspace: { style: 'backdrop-rail', trigger: 'auto', opacity: 0.72, warpSpeed: 1, showInteractions: true, previewMode: false },
     effects: {
       enabled: true,

@@ -568,15 +568,15 @@ export class NativeSettingsController {
           v => this.commitConfig(c => { c.ticker.enabled = v }, { immediate: true }),
         ),
         el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Ticker placement' }),
+          el('span', { className: 't3bc-ns-label', text: 'Ticker placement (always outside the composer box)' }),
           this.renderSegment(
             [
-              { id: 'bottom-bar', label: 'Bottom Composer Bar' },
-              { id: 'top-left', label: 'Top-Left Rim' },
+              { id: 'top-left', label: 'Top-Left Rim (Default)' },
+              { id: 'below-bar', label: 'Below Composer (Left)' },
               { id: 'floating-hud', label: 'Floating HUD' },
               { id: 'hidden', label: 'Hidden' },
             ],
-            tk.placement || 'bottom-bar',
+            tk.placement === 'bottom-bar' ? 'below-bar' : tk.placement || 'top-left',
             v => this.commitConfig(c => { c.ticker.placement = v }, { immediate: true }),
           ),
         ]),

@@ -16,13 +16,13 @@ Adapted from [`samyin999/busy-clawd`](https://github.com/samyin999/busy-clawd) (
 2. **Update-Proof Electron Startup Plugin (`install-plugin`):** Installs a tiny user-level launcher shim (`~/.local/bin/t3code-nightly` + `~/.local/share/applications/t3code.desktop`) using `NODE_OPTIONS="--require=..."` (immediately scrubbed before T3 Code spawns child shells). **Never touches `app.asar`**, survives every T3 Code update, uninstalls in one command, and unlocks:
    - **Works on ALL T3 Code themes** (Stock T3 Code, Ocean, Grove, Iris, Ember, Matrix, Blue/Red Team, Hacked, and custom themes).
    - **Native "Busy Clawd" tab right inside T3 Code Settings** (Wardrobe & Themes, Ticker & Quips, Hyperspace & Subagents, Animations & FX, Plugin Status).
-   - **Customizable Status Ticker + Live Tokens In/Out** (default inside the bottom composer status bar left of model controls; also supports top-left rim, floating HUD, custom quip entries, and an "Exclude default quips" checkbox).
+   - **Customizable Status Ticker + Live Tokens In/Out** (never edits the interior of T3 Code's composer box; defaults to the top-left rim on top of the composer mirroring Clawd, and also supports below-composer bar, floating HUD, custom quip entries, and an "Exclude default quips" checkbox).
    - **Customizable Purple Hyperspace Ultracode & Workflow Visualizer** (default full-chat purple warp starfield + slim agent rail with glowing agent-to-agent interaction beams and flying packets; also supports expandable stage and compact rim ribbon).
    - **Interactive Canvas Animations & Fun FX** (flying paper planes between Clawd & minis, all 27 rotating upstream idles, 6 silly thinking antics, 9 arrival portals, clickable/pettable Clawd with heart reactions & hover status card, turn-complete pixel confetti/fireworks, live intensity scaling & typing sparks, Matrix digital-rain backdrop, and optional muted-by-default retro sound cues).
 
 ## New Visuals & Native Settings
 
-### Matrix Theme (Terracotta Clawd + Digital Rain + Bottom-Bar Ticker)
+### Matrix Theme (Terracotta Clawd + Digital Rain + Top-Left Ticker)
 
 ![Matrix theme with terracotta Clawd and live ticker](docs/matrix-theme.png)
 

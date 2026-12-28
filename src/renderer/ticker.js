@@ -60,9 +60,9 @@ export function resolveQuips(tickerCfg) {
 
 /**
  * Claude-style status ticker + live token counter.
- * Supports customizable placement:
- * - 'bottom-bar' (default): inside bottom composer toolbar left of model/mode controls
- * - 'top-left': perched on the top-left rim of the composer box
+ * Never mutates the interior of [data-chat-composer-form="true"]; all placements sit around or on top of it:
+ * - 'top-left' (default): perched on the top-left rim above the composer box (mirroring Clawd on the right)
+ * - 'below-bar': compact status strip sitting flush below the composer box on the left
  * - 'floating-hud': floating glass pill bottom-left of the chat canvas
  * - 'hidden': disabled
  */
@@ -122,27 +122,6 @@ export class StatusTickerController {
     this.placement = null
   }
 
-  findBottomBarMount(composerForm) {
-    if (!composerForm) return null
-    const picker =
-      composerForm.querySelector('[data-chat-provider-model-picker]') ||
-      composerForm.querySelector('[data-chat-provider-unavailable="true"]')
-    if (picker) {
-      // Walk up from picker to the flex row hosting left controls + right submit actions.
-      // Inserting right before controlsRef's container (outside CG()'s measured children) keeps T3's own
-      // width-overflow calculator accurate while visually placing the ticker on the left of the bottom status bar!
-      const controlsBox = picker.parentElement
-      const toolbarRow = controlsBox?.parentElement
-      if (toolbarRow && toolbarRow !== composerForm) {
-        return { container: toolbarRow, before: controlsBox }
-      }
-      if (controlsBox) {
-        return { container: controlsBox, before: picker }
-      }
-    }
-    return { container: composerForm, before: null }
-  }
-
   ensureMounted(pane, composerAnchor, composerForm, placement) {
     const el = this.ensureElement()
     if (!pane || !composerForm || placement === 'hidden') {
@@ -150,39 +129,29 @@ export class StatusTickerController {
       return false
     }
 
-    el.dataset.placement = placement
+    const effective = placement === 'bottom-bar' ? 'below-bar' : placement
+    el.dataset.placement = effective
 
-    if (placement === 'bottom-bar') {
-      const target = this.findBottomBarMount(composerForm)
-      if (!target || !target.container) return false
-      if (this.el.parentNode !== target.container || this.placement !== placement) {
-        if (target.before && target.before.parentNode === target.container) {
-          target.container.insertBefore(el, target.before)
-        } else {
-          target.container.prepend(el)
-        }
-        this.mountHost = target.container
-        this.placement = placement
-      }
-      return true
-    }
-
-    if (placement === 'top-left') {
-      const host = composerAnchor || composerForm
+    if (effective === 'top-left' || effective === 'below-bar') {
+      const host = composerAnchor || composerForm.parentElement
       if (!host) return false
-      if (this.el.parentNode !== host || this.placement !== placement) {
-        host.appendChild(el)
+      if (this.el.parentNode !== host || this.placement !== effective) {
+        if (effective === 'below-bar') {
+          host.appendChild(el)
+        } else {
+          host.appendChild(el)
+        }
         this.mountHost = host
-        this.placement = placement
+        this.placement = effective
       }
       return true
     }
 
-    if (placement === 'floating-hud') {
-      if (this.el.parentNode !== pane || this.placement !== placement) {
+    if (effective === 'floating-hud') {
+      if (this.el.parentNode !== pane || this.placement !== effective) {
         pane.appendChild(el)
         this.mountHost = pane
-        this.placement = placement
+        this.placement = effective
       }
       return true
     }
@@ -192,7 +161,7 @@ export class StatusTickerController {
 
   update({ pane, composerAnchor, composerForm, config, state, nowMs }) {
     const cfg = config?.ticker || {}
-    const placement = cfg.enabled === false ? 'hidden' : cfg.placement || 'bottom-bar'
+    const placement = cfg.enabled === false ? 'hidden' : cfg.placement || 'top-left'
 
     if (placement === 'hidden' || !pane || !composerForm) {
       this.unmount()

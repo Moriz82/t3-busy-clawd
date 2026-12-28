@@ -37,7 +37,7 @@ export const DEFAULT_QUIPS = [
   'Vibing...',
 ]
 
-export const TICKER_PLACEMENTS = ['bottom-bar', 'top-left', 'floating-hud', 'hidden']
+export const TICKER_PLACEMENTS = ['top-left', 'below-bar', 'floating-hud', 'hidden']
 export const HYPERSPACE_STYLES = ['backdrop-rail', 'stage', 'ribbon', 'off']
 export const HYPERSPACE_TRIGGERS = ['auto', 'ultracode-workflow', 'always']
 export const MATRIX_RAIN_MODES = ['auto', 'on', 'off']
@@ -62,7 +62,7 @@ export const DEFAULT_CONFIG = {
   favorites: [],
   ticker: {
     enabled: true,
-    placement: 'bottom-bar',
+    placement: 'top-left',
     showTokens: true,
     showElapsed: true,
     rotateSec: 4.5,
@@ -128,7 +128,12 @@ export function normalizeConfig(parsed) {
     favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
     ticker: {
       enabled: rawTicker.enabled !== false,
-      placement: TICKER_PLACEMENTS.includes(rawTicker.placement) ? rawTicker.placement : base.ticker.placement,
+      placement:
+        rawTicker.placement === 'bottom-bar'
+          ? 'below-bar'
+          : TICKER_PLACEMENTS.includes(rawTicker.placement)
+            ? rawTicker.placement
+            : base.ticker.placement,
       showTokens: rawTicker.showTokens !== false,
       showElapsed: rawTicker.showElapsed !== false,
       rotateSec: clampNum(rawTicker.rotateSec, 1.5, 30, base.ticker.rotateSec),

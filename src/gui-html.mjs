@@ -646,10 +646,10 @@ export function renderGuiHtml() {
                 </label>
               </div>
               <div class="field">
-                <label for="sel-tk-placement">Ticker Placement</label>
+                <label for="sel-tk-placement">Ticker Placement (outside composer)</label>
                 <select id="sel-tk-placement">
-                  <option value="bottom-bar">Inside bottom composer bar (default)</option>
-                  <option value="top-left">Top-left composer rim</option>
+                  <option value="top-left">Top-left rim above composer (default)</option>
+                  <option value="below-bar">Below composer box (left)</option>
                   <option value="floating-hud">Floating bottom-left HUD</option>
                   <option value="hidden">Hidden</option>
                 </select>
@@ -1331,13 +1331,13 @@ function syncFormControls() {
 
   const tk = state.config.ticker || {};
   document.getElementById('chk-tk-enabled').checked = tk.enabled !== false;
-  document.getElementById('sel-tk-placement').value = tk.placement || 'bottom-bar';
+  document.getElementById('sel-tk-placement').value = tk.placement === 'bottom-bar' ? 'below-bar' : (tk.placement || 'top-left');
   document.getElementById('rng-tk-rot').value = String(tk.rotateSec ?? 4.5);
   document.getElementById('lbl-tk-rot').textContent = Number(tk.rotateSec ?? 4.5).toFixed(1) + 's';
   document.getElementById('chk-tk-tokens').checked = tk.showTokens !== false;
   document.getElementById('chk-tk-elapsed').checked = tk.showElapsed !== false;
   document.getElementById('chk-tk-exclude').checked = Boolean(tk.excludeDefaults);
-  document.getElementById('pill-ticker').textContent = tk.enabled === false ? 'off' : (tk.placement || 'bottom-bar').replace('bottom-bar', 'bar');
+  document.getElementById('pill-ticker').textContent = tk.enabled === false ? 'off' : (tk.placement || 'top-left');
   renderCustomQuips();
 
   const hyp = state.config.hyperspace || {};

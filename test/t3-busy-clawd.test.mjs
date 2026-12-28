@@ -293,7 +293,7 @@ test('matrix preset builds pitch-black phosphor theme with classic terracotta Cl
 test('config normalization and custom quips resolution respect excludeDefaults and customizable placements', () => {
   const cfg = normalizeConfig({
     ticker: {
-      placement: 'top-left',
+      placement: 'below-bar',
       customQuips: ['  Megacooking... ', 'Ship it!'],
       excludeDefaults: false,
     },
@@ -308,7 +308,9 @@ test('config normalization and custom quips resolution respect excludeDefaults a
       sound: true,
     },
   })
-  assert.equal(cfg.ticker.placement, 'top-left')
+  assert.equal(normalizeConfig({}).ticker.placement, 'top-left')
+  assert.equal(normalizeConfig({ ticker: { placement: 'bottom-bar' } }).ticker.placement, 'below-bar')
+  assert.equal(cfg.ticker.placement, 'below-bar')
   assert.equal(cfg.hyperspace.style, 'stage')
   assert.equal(cfg.hyperspace.trigger, 'always')
   assert.equal(cfg.effects.matrixRain, 'on')
