@@ -701,11 +701,11 @@ export class NativeSettingsController {
           el('span', { className: 't3bc-ns-label', text: 'When Hyperspace activates' }),
           this.renderSegment(
             [
-              { id: 'auto', label: 'Auto (Ultracode / Workflows / 2+ Agents)' },
               { id: 'ultracode-workflow', label: 'Ultracode & Workflows Only' },
+              { id: 'auto', label: 'Any 2+ Agents Too' },
               { id: 'always', label: 'Always On' },
             ],
-            hyp.trigger || 'auto',
+            hyp.trigger,
             v => this.commitConfig(c => { c.hyperspace.trigger = v }, { immediate: true }),
           ),
         ]),

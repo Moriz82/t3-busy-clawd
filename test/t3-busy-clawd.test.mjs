@@ -21,6 +21,7 @@ import {
   buildTheme,
   patchThemeLiveOverride,
 } from '../src/theme.mjs'
+import { hyperspaceShouldRun, hyperspaceTitle, threadIdFromLocation } from '../src/renderer/scope.js'
 import { classifyToolName, computeSubagentDisplay, mapTurnItemToScene, queryLiveTelemetry } from '../src/watch.mjs'
 
 // T3 Code server's exact remote-CSS rejection regexes (from environmentTheme.mjs)
@@ -399,11 +400,11 @@ test('prepareHotloadFrontend stages T3 client assets + same-origin Busy Clawd sc
   }
 })
 
-test('queryLiveTelemetry extracts split input/output tokens, workflows, subagents, and interactions from SQLite', () => {
+function telemetryDb() {
   const db = new DatabaseSync(':memory:')
   db.exec(`
     CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT, title TEXT, deleted_at TEXT, archived_at TEXT, updated_at TEXT);
-    CREATE TABLE orchestration_v2_projection_runs (run_id TEXT, thread_id TEXT, provider TEXT, status TEXT, requested_at TEXT);
+    CREATE TABLE orchestration_v2_projection_runs (run_id TEXT, thread_id TEXT, provider TEXT, status TEXT, requested_at TEXT, ordinal INTEGER, payload_json TEXT);
     CREATE TABLE orchestration_v2_projection_runtime_requests (thread_id TEXT, status TEXT);
     CREATE TABLE orchestration_v2_projection_turn_items (item_id TEXT, thread_id TEXT, ordinal INTEGER, type TEXT, status TEXT, payload_json TEXT, updated_at TEXT);
     CREATE TABLE orchestration_v2_projection_provider_turns (thread_id TEXT, ordinal INTEGER, status TEXT, payload_json TEXT);
@@ -413,8 +414,13 @@ test('queryLiveTelemetry extracts split input/output tokens, workflows, subagent
     CREATE TABLE workflow_steps (run_id TEXT, name TEXT, kind TEXT, status TEXT, detail TEXT, thread_id TEXT, said TEXT, started_at TEXT, ended_at TEXT);
     CREATE TABLE workflow_mail (signal_id TEXT, address TEXT, value_json TEXT, sender_json TEXT);
   `)
+  return db
+}
+
+test('queryLiveTelemetry extracts split input/output tokens, workflows, subagents, and interactions from SQLite', () => {
+  const db = telemetryDb()
   db.prepare(`INSERT INTO orchestration_v2_projection_threads VALUES ('t1','Main Thread',NULL,NULL,'2026-12-28T20:00:00Z')`).run()
-  db.prepare(`INSERT INTO orchestration_v2_projection_runs VALUES ('r1','t1','claude','running','2026-12-28T20:00:00Z')`).run()
+  db.prepare(`INSERT INTO orchestration_v2_projection_runs VALUES ('r1','t1','claude','running','2026-12-28T20:00:00Z',1,'{}')`).run()
   db.prepare(`INSERT INTO orchestration_v2_projection_turn_items VALUES ('i1','t1',1,'file_change','running','{}','2026-12-28T20:00:01Z')`).run()
   db.prepare(
     `INSERT INTO orchestration_v2_projection_provider_turns VALUES ('t1',1,'completed',?)`,
@@ -445,6 +451,74 @@ test('queryLiveTelemetry extracts split input/output tokens, workflows, subagent
   assert.ok(snap.interactions.some(e => e.kind === 'delegate'))
   assert.ok(snap.activityIntensity > 0.5)
   db.close()
+})
+
+test('threadIdFromLocation reads the thread from hash routes (desktop) and path routes (web)', () => {
+  const uuid = '323ff300-bf2f-4823-8537-2e95aaa84f8d'
+  const launched = 'mcp:launch:4cff05a272a260b8'
+  const delegated = 'thread:delegated-task:command%3Amcp%3Aabc'
+  const desktop = (env, id) => ({ pathname: '/', hash: `#/${env}/${encodeURIComponent(id)}` })
+  assert.equal(threadIdFromLocation(desktop('env-1', uuid)), uuid)
+  assert.equal(threadIdFromLocation(desktop('env-1', launched)), launched)
+  assert.equal(threadIdFromLocation(desktop('env-1', delegated)), delegated)
+  assert.equal(threadIdFromLocation({ pathname: '/', hash: `#/env-1/${uuid}?panel=diff` }), uuid)
+  assert.equal(threadIdFromLocation({ pathname: '/', hash: `#/linked/via/env-2/${uuid}` }), uuid)
+  assert.equal(threadIdFromLocation({ pathname: `/env-1/${uuid}`, hash: '' }), uuid)
+  assert.equal(threadIdFromLocation({ pathname: '/', hash: '#/' }), null)
+  assert.equal(threadIdFromLocation({ pathname: '/', hash: '#/draft/d1' }), null)
+  assert.equal(threadIdFromLocation({ pathname: '/', hash: '#/settings/appearance' }), null)
+})
+
+test('queryLiveTelemetry never leaks other threads into the thread on screen', () => {
+  const db = telemetryDb()
+  const run = db.prepare(`INSERT INTO orchestration_v2_projection_runs VALUES (?,?,'claude',?,?,1,?)`)
+  const ultra = value => JSON.stringify({ modelSelection: { options: [{ id: 'effort', value: 'xhigh' }, { id: 'ultracode', value }] } })
+  run.run('r1', 'quiet', 'completed', '2026-12-28T20:00:00Z', ultra(false))
+  run.run('r2', 'busy', 'running', '2026-12-28T21:00:00Z', ultra(true))
+  const sub = db.prepare(`INSERT INTO orchestration_v2_projection_subagents VALUES (?,'busy',?,'claude','claude','app_owned','running','2026-12-28T21:00:00Z',NULL,'2026-12-28T21:00:00Z','{}')`)
+  sub.run('s1', 'c1')
+  sub.run('s2', 'c2')
+  db.exec(`
+    INSERT INTO workflow_runs VALUES ('wf1','build','Build','running',NULL,'2026-12-28T21:00:00Z','2026-12-28T21:00:00Z',NULL);
+    INSERT INTO workflow_steps VALUES ('wf1','plan','agent','running',NULL,'c1',NULL,'2026-12-28T21:00:00Z',NULL);
+    INSERT INTO workflow_mail VALUES ('m1','c1','{}','{"name":"x"}');
+  `)
+
+  // '' = the UI is on a page with no thread (home, settings, draft).
+  for (const threadId of ['quiet', '']) {
+    const snap = queryLiveTelemetry(db, { threadId })
+    assert.equal(snap.threadId, threadId)
+    assert.equal(snap.working, false)
+    assert.equal(snap.activeSubagentCount, 0)
+    assert.deepEqual(snap.activeSubagents, [])
+    assert.deepEqual(snap.workflows, [])
+    assert.deepEqual(snap.interactions, [])
+    assert.equal(snap.ultracode, false)
+  }
+
+  const busy = queryLiveTelemetry(db, { threadId: 'busy' })
+  assert.equal(busy.working, true)
+  assert.equal(busy.activeSubagents.length, 2)
+  assert.equal(busy.workflows.length, 1)
+  assert.equal(busy.ultracode, true)
+  db.close()
+})
+
+test('hyperspace only claims Ultracode when the thread really runs Ultracode', () => {
+  const swarm = { working: true, activeSubagentCount: 9, workflows: [], ultracode: false }
+  const ultracode = { ...swarm, ultracode: true }
+  const defaults = normalizeConfig({}).hyperspace
+
+  assert.equal(hyperspaceShouldRun(defaults, swarm), false)
+  assert.equal(hyperspaceShouldRun(defaults, ultracode), true)
+  assert.equal(hyperspaceShouldRun(defaults, { ...ultracode, working: false }), false)
+  assert.equal(hyperspaceShouldRun(defaults, { ...swarm, workflows: [{}] }), true)
+  assert.equal(hyperspaceShouldRun({ ...defaults, trigger: 'auto' }, swarm), true)
+  assert.equal(hyperspaceShouldRun({ ...defaults, trigger: 'always', style: 'off' }, ultracode), false)
+
+  assert.equal(hyperspaceTitle(swarm), 'SWARM')
+  assert.equal(hyperspaceTitle(ultracode), 'ULTRACODE')
+  assert.equal(hyperspaceTitle({ ...ultracode, workflows: [{}] }), 'WORKFLOW')
 })
 
 test('computeSubagentDisplay manages 1-4 minis and >4 swarm/compact/badge overflow cleanly', () => {

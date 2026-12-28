@@ -6,6 +6,7 @@
  * - 'ribbon': Compact ~48px purple warp ribbon along the top rim of the composer
  * - 'off': Disabled
  */
+import { hyperspaceTitle } from './scope.js'
 
 const SAMPLE_PREVIEW_AGENTS = [
   { id: 'sim-arch', title: 'Architect', status: 'running', model: 'opus', progress: 'Designing state graph' },
@@ -159,7 +160,6 @@ export class HyperspaceAndRainController {
       head.className = 't3bc-hyper-rail-head'
       const badge = document.createElement('span')
       badge.className = 't3bc-hyper-badge'
-      badge.textContent = 'ULTRACODE'
       const toggleBtn = document.createElement('button')
       toggleBtn.type = 'button'
       toggleBtn.className = 't3bc-hyper-collapse'
@@ -192,7 +192,6 @@ export class HyperspaceAndRainController {
       top.className = 't3bc-hyper-stage-top'
       const title = document.createElement('span')
       title.className = 't3bc-hyper-badge'
-      title.textContent = 'ULTRACODE HYPERSPACE'
       const toggleBtn = document.createElement('button')
       toggleBtn.type = 'button'
       toggleBtn.className = 't3bc-hyper-collapse'
@@ -265,7 +264,7 @@ export class HyperspaceAndRainController {
       })
     }
 
-    if (nodes.length === 1 && (previewMode || state.ultracodeDomActive)) {
+    if (nodes.length === 1 && previewMode) {
       for (const sim of SAMPLE_PREVIEW_AGENTS) {
         nodes.push({ ...sim })
       }
@@ -390,9 +389,9 @@ export class HyperspaceAndRainController {
     const totalCount = Math.max(nodes.length - 1, state.activeSubagentCount || 0)
     if (this.railHeaderEl) {
       this.railHeaderEl.textContent =
-        state.workflows?.length > 0
-          ? `WORKFLOW · ${totalCount} COOKING`
-          : `ULTRACODE · ${totalCount} AGENT${totalCount === 1 ? '' : 'S'}`
+        totalCount === 0
+          ? hyperspaceTitle(state)
+          : `${hyperspaceTitle(state)} · ${totalCount} AGENT${totalCount === 1 ? '' : 'S'}`
     }
 
     if (key !== this.lastRenderKey) {
@@ -486,7 +485,7 @@ export class HyperspaceAndRainController {
 
     if (this.railHeaderEl) {
       const n = Math.max(nodes.length - 1, state.activeSubagentCount || 0)
-      this.railHeaderEl.textContent = `ULTRACODE HYPERSPACE · ${n} AGENT${n === 1 ? '' : 'S'} MEGACOOKING`
+      this.railHeaderEl.textContent = `${hyperspaceTitle(state)} HYPERSPACE · ${n} AGENT${n === 1 ? '' : 'S'} MEGACOOKING`
     }
 
     // Position Lead Clawd on left-center, worker agents in an arc/formation across the stage

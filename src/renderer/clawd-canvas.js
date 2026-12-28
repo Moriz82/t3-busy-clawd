@@ -319,10 +319,12 @@ export class ClawdCanvasController {
     if (!this.ensureMounted(composerAnchor, config)) return
 
     // Trigger arrival portal when switching threads
-    if (state.threadId && this.lastThreadId && state.threadId !== this.lastThreadId) {
+    if (state.threadId !== this.lastThreadId) {
       this.triggerArrival(nowMs, config)
+      // The previous thread did not finish, we only stopped looking at it: no confetti.
+      this.wasWorking = false
     }
-    if (state.threadId) this.lastThreadId = state.threadId
+    this.lastThreadId = state.threadId
 
     const fxCfg = config.effects || {}
     const working = Boolean(state.working)

@@ -1,3 +1,4 @@
+import { hyperspaceShouldRun, threadIdFromLocation } from './scope.js'
 import { RetroSoundEngine } from './audio.js'
 import { ClawdCanvasController } from './clawd-canvas.js'
 import { HyperspaceAndRainController } from './hyperspace.js'
@@ -702,23 +703,9 @@ const PLUGIN_CSS = `
 }
 `
 
-function detectCurrentThreadId() {
-  const path = location.pathname || ''
-  const parts = path.split('/').filter(Boolean)
-  for (let i = parts.length - 1; i >= 0; i--) {
-    const seg = decodeURIComponent(parts[i])
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg) || seg.startsWith('thread:')) {
-      return seg
-    }
-  }
-  return null
-}
-
 function detectDomSignals(pane, composerForm) {
   let workingDom = false
   let sceneDom = null
-  let ultracodeDomActive = false
-  let workflowDomActive = false
   let domSubagentCount = 0
 
   if (pane) {
@@ -740,10 +727,6 @@ function detectDomSignals(pane, composerForm) {
       sceneDom = 'think'
     }
 
-    if (pane.querySelector('[data-workflow-expanded], [data-workflow-opening]')) {
-      workflowDomActive = true
-    }
-
     const activeCards = pane.querySelectorAll(
       '[data-v2-item-type="subagent"]:is([aria-description="Running"],[aria-description="Waiting"],[aria-description="Queued"])',
     ).length
@@ -752,30 +735,11 @@ function detectDomSignals(pane, composerForm) {
     domSubagentCount = Math.max(activeCards, panelActive, hasNowLineSubs ? 1 : 0)
   }
 
-  if (composerForm) {
-    // Detect active Ultracode toggle button in composer controls
-    for (const btn of composerForm.querySelectorAll('button, [role="switch"]')) {
-      const text = (btn.textContent || btn.getAttribute('aria-label') || btn.getAttribute('title') || '').toLowerCase()
-      if (!text.includes('ultracode')) continue
-      const pressed =
-        btn.getAttribute('aria-pressed') === 'true' ||
-        btn.getAttribute('aria-checked') === 'true' ||
-        btn.getAttribute('data-state') === 'on' ||
-        btn.getAttribute('data-state') === 'checked' ||
-        btn.getAttribute('data-pressed') === 'true' ||
-        btn.dataset.active === 'true'
-      if (pressed) {
-        ultracodeDomActive = true
-        break
-      }
-    }
-  }
-
   // Detect active Matrix theme via CSS variable tag OR telemetry activeThemeId
   const tagVal = (getComputedStyle(document.documentElement).getPropertyValue('--t3bc-theme-tag') || '').replace(/["'\s]/g, '')
   const isMatrixCss = tagVal === 'matrix'
 
-  return { workingDom, sceneDom, ultracodeDomActive, workflowDomActive, domSubagentCount, isMatrixCss }
+  return { workingDom, sceneDom, domSubagentCount, isMatrixCss }
 }
 
 function bootBusyClawdRenderer() {
@@ -817,7 +781,7 @@ function bootBusyClawdRenderer() {
     maxMinis: 4,
     overflowMode: 'swarm',
     ticker: { enabled: true, placement: 'top-left', showTokens: true, showElapsed: true, rotateSec: 4.5, excludeDefaults: false, customQuips: [] },
-    hyperspace: { style: 'backdrop-rail', trigger: 'auto', opacity: 0.72, warpSpeed: 1, showInteractions: true, previewMode: false },
+    hyperspace: { style: 'backdrop-rail', trigger: 'ultracode-workflow', opacity: 0.72, warpSpeed: 1, showInteractions: true, previewMode: false },
     effects: {
       enabled: true,
       paperPlanes: true,
@@ -832,7 +796,7 @@ function bootBusyClawdRenderer() {
     },
   }
   let catalog = null
-  let telemetry = {
+  const IDLE_TELEMETRY = {
     working: false,
     scene: 'idle',
     toolLabel: 'Standing by',
@@ -843,9 +807,12 @@ function bootBusyClawdRenderer() {
     tokens: {},
     workflows: [],
     interactions: [],
+    ultracode: false,
     activityIntensity: 0,
     activeThemeId: null,
   }
+  let telemetry = IDLE_TELEMETRY
+  let threadId = threadIdFromLocation(location)
   let mergedState = { ...telemetry, hyperspaceActive: false, isMatrixTheme: false }
 
   const sound = new RetroSoundEngine()
@@ -940,16 +907,16 @@ function bootBusyClawdRenderer() {
   async function pollTelemetry() {
     if (destroyed || document.hidden || pollInFlight) return
     pollInFlight = true
+    const polledThreadId = threadId
     try {
-      const tid = detectCurrentThreadId()
-      const q = tid ? `?threadId=${encodeURIComponent(tid)}` : ''
-      const r = await fetch(`${bridgeUrl}/api/telemetry${q}`)
+      const r = await fetch(`${bridgeUrl}/api/telemetry?threadId=${encodeURIComponent(polledThreadId ?? '')}`)
       if (r.ok) {
         const next = await r.json()
-        if (next && typeof next === 'object') telemetry = next
+        if (polledThreadId === threadId) telemetry = next
       }
     } catch {}
     pollInFlight = false
+    if (polledThreadId !== threadId) pollTelemetry()
   }
   pollTelemetry()
   pollTimer = setInterval(pollTelemetry, 750)
@@ -967,6 +934,13 @@ function bootBusyClawdRenderer() {
   function loop(nowMs) {
     if (destroyed) return
     if (!document.hidden) {
+      const currentThreadId = threadIdFromLocation(location)
+      if (currentThreadId !== threadId) {
+        threadId = currentThreadId
+        telemetry = { ...IDLE_TELEMETRY, activeThemeId: telemetry.activeThemeId }
+        pollTelemetry()
+      }
+
       const pane = document.querySelector('[data-chat-canvas]') || document.querySelector('[data-side-chat-pane]')
       const composerForm = pane?.querySelector('[data-chat-composer-form="true"]') || document.querySelector('[data-chat-composer-form="true"]')
       const composerAnchor = composerForm?.closest('[data-slot="composer-host"] > div') || composerForm?.parentElement || null
@@ -976,16 +950,11 @@ function bootBusyClawdRenderer() {
       const working = Boolean(telemetry.working || dom.workingDom)
       const scene = dom.sceneDom === 'shielded' ? 'shielded' : telemetry.working ? telemetry.scene : dom.sceneDom || telemetry.scene || 'idle'
 
-      const hypCfg = config?.hyperspace || {}
-      const trigger = hypCfg.trigger || 'auto'
-      const hasFormalWorkflow = Boolean(dom.workflowDomActive || (telemetry.workflows && telemetry.workflows.length > 0))
-      const hyperspaceActive =
-        hypCfg.style !== 'off' &&
-        (Boolean(hypCfg.previewMode) ||
-          trigger === 'always' ||
-          dom.ultracodeDomActive ||
-          hasFormalWorkflow ||
-          (trigger === 'auto' && activeSubs >= 2))
+      const hyperspaceActive = hyperspaceShouldRun(config?.hyperspace || {}, {
+        ...telemetry,
+        working,
+        activeSubagentCount: activeSubs,
+      })
 
       if (hyperspaceActive && !wasHyperspace) {
         sound.play('hyperspace', config)
@@ -996,11 +965,11 @@ function bootBusyClawdRenderer() {
 
       mergedState = {
         ...telemetry,
-        threadId: detectCurrentThreadId() || telemetry.threadId,
+        threadId,
         working,
         scene,
         activeSubagentCount: activeSubs,
-        ultracodeDomActive: dom.ultracodeDomActive,
+        ultracode: telemetry.ultracode || Boolean(config?.hyperspace?.previewMode),
         hyperspaceActive,
         isMatrixTheme,
         celebrating: nowMs < clawd.celebrateUntil,

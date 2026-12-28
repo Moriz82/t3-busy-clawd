@@ -176,8 +176,9 @@ function parseSubagentRow(row, threadTitles) {
 /**
  * Fast indexed (~4ms) read-only snapshot of active & recent subagents from T3 Code's statev2.sqlite.
  * Traverses active runs + recently updated threads + nested child_thread_id trees without full-table scans.
+ * With rootThreadId, only that thread's own tree is read.
  */
-export function querySubagentsSnapshot(db, { recentThreadLimit = 30, includeRecent = true } = {}) {
+export function querySubagentsSnapshot(db, { recentThreadLimit = 30, includeRecent = true, rootThreadId = null } = {}) {
   const stmtSeedThreads = db.prepare(
     `SELECT thread_id FROM orchestration_v2_projection_runs
      WHERE status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
@@ -201,7 +202,7 @@ export function querySubagentsSnapshot(db, { recentThreadLimit = 30, includeRece
      ORDER BY started_at DESC LIMIT 8`,
   )
 
-  const seedRows = stmtSeedThreads.all(recentThreadLimit)
+  const seedRows = rootThreadId === null ? stmtSeedThreads.all(recentThreadLimit) : [{ thread_id: rootThreadId }]
   const visitedThreads = new Set()
   const queue = []
   for (const r of seedRows) {
@@ -442,19 +443,24 @@ function extractTokenMetrics(db, threadId) {
   return out
 }
 
-function queryWorkflowsAndInteractions(db, rootThreadId, subSnap) {
+function queryWorkflowsAndInteractions(db, rootThreadId, subSnap, scoped) {
   const workflows = []
   const interactions = []
+  const threadIds = new Set([rootThreadId, ...subSnap.activeSubagents.map(s => s.childThreadId)].filter(Boolean))
+  const scopeJson = scoped ? JSON.stringify([...threadIds]) : null
 
   try {
     const runs = db
       .prepare(
         `SELECT run_id, workflow, title, status, detail, started_at, updated_at
          FROM workflow_runs
-         WHERE ended_at IS NULL OR status IN ('running', 'waiting', 'pending')
+         WHERE (ended_at IS NULL OR status IN ('running', 'waiting', 'pending'))
+           AND (?1 IS NULL OR run_id IN (
+             SELECT run_id FROM workflow_steps WHERE thread_id IN (SELECT value FROM json_each(?1))
+           ))
          ORDER BY updated_at DESC LIMIT 6`,
       )
-      .all()
+      .all(scopeJson)
 
     const stmtSteps = db.prepare(
       `SELECT name, kind, status, detail, thread_id, said, started_at, ended_at
@@ -507,10 +513,13 @@ function queryWorkflowsAndInteractions(db, rootThreadId, subSnap) {
 
     for (const m of mailRows) {
       let sender = 'workflow'
+      let senderThreadId = null
       try {
         const parsed = JSON.parse(m.sender_json || '{}')
+        senderThreadId = parsed.threadId
         sender = parsed.name || parsed.threadId || parsed.step || 'workflow'
       } catch {}
+      if (scoped && !threadIds.has(m.address) && !threadIds.has(senderThreadId)) continue
       interactions.push({
         id: `wf-mail:${m.signal_id}`,
         from: String(sender),
@@ -524,7 +533,7 @@ function queryWorkflowsAndInteractions(db, rootThreadId, subSnap) {
 
   // Also synthesize live parent <-> subagent delegation / message edges so Purple Hyperspace
   // and flying paper planes light up during subagent swarms as well as formal workflows.
-  const activeSubs = subSnap?.activeSubagents || []
+  const activeSubs = subSnap.activeSubagents
   for (const s of activeSubs.slice(0, 16)) {
     const parent = s.threadId === rootThreadId ? 'coordinator' : s.threadId
     interactions.push({
@@ -574,8 +583,23 @@ function queryWorkflowsAndInteractions(db, rootThreadId, subSnap) {
 }
 
 /**
+ * Whether the thread's latest run has T3 Code's Ultracode option switched on.
+ */
+function isUltracodeThread(db, threadId) {
+  const row = db
+    .prepare(
+      `SELECT payload_json FROM orchestration_v2_projection_runs
+       WHERE thread_id = ? AND status <> 'queued' ORDER BY ordinal DESC LIMIT 1`,
+    )
+    .get(threadId)
+  const options = JSON.parse(row?.payload_json || '{}').modelSelection?.options
+  return Array.isArray(options) && options.some(o => o.id === 'ultracode' && o.value === true)
+}
+
+/**
  * Fast indexed (<5ms) telemetry snapshot powering the live Electron plugin:
  * scene, tool label, tokens in/out + context usage, active subagents, workflows, and agent interactions.
+ * With a threadId, everything describes that thread only ('' = no thread on screen). Without one, it follows the newest run.
  */
 export function queryLiveTelemetry(db, { threadId = null, userdataDir = null } = {}) {
   const activeRuns = db
@@ -589,8 +613,9 @@ export function queryLiveTelemetry(db, { threadId = null, userdataDir = null } =
   const nonQueuedRuns = activeRuns.filter(r => r.status !== 'queued')
   nonQueuedRuns.sort((a, b) => String(b.requested_at || '').localeCompare(String(a.requested_at || '')))
 
-  let focalThreadId = threadId || nonQueuedRuns[0]?.thread_id || null
-  if (!focalThreadId) {
+  const scoped = threadId !== null
+  let focalThreadId = threadId ?? nonQueuedRuns[0]?.thread_id ?? null
+  if (focalThreadId === null) {
     const latest = db
       .prepare(
         `SELECT thread_id FROM orchestration_v2_projection_threads
@@ -602,12 +627,10 @@ export function queryLiveTelemetry(db, { threadId = null, userdataDir = null } =
   }
 
   const threadRun = nonQueuedRuns.find(r => r.thread_id === focalThreadId) || null
-  const globalRun = nonQueuedRuns[0] || null
-  const activeRun = threadRun || (!threadId ? globalRun : null)
+  const activeRun = threadRun || (scoped ? null : nonQueuedRuns[0] || null)
 
-  const subSnap = querySubagentsSnapshot(db, { recentThreadLimit: 24, includeRecent: false })
-  const threadSubCount = focalThreadId ? countActiveSubagentsForThread(db, focalThreadId) : subSnap.activeCount
-  const effectiveSubCount = threadId ? threadSubCount : Math.max(threadSubCount, subSnap.activeCount)
+  const subSnap = querySubagentsSnapshot(db, { recentThreadLimit: 24, includeRecent: false, rootThreadId: threadId })
+  const effectiveSubCount = subSnap.activeCount
 
   let scene = 'idle'
   let toolLabel = 'Standing by'
@@ -690,14 +713,14 @@ export function queryLiveTelemetry(db, { threadId = null, userdataDir = null } =
   }
 
   const tokens = extractTokenMetrics(db, focalThreadId)
-  const { workflows, interactions } = queryWorkflowsAndInteractions(db, focalThreadId, subSnap)
+  const { workflows, interactions } = queryWorkflowsAndInteractions(db, focalThreadId, subSnap, scoped)
 
   // Activity intensity 0..1 used for typing sparks, glow, and hyperspace warp speed scaling
   const rawIntensity =
     (working ? 0.35 : 0) +
     Math.min(0.4, effectiveSubCount * 0.08) +
     Math.min(0.25, workflows.length * 0.25) +
-    Math.min(0.2, nonQueuedRuns.length * 0.1)
+    (activeRun ? 0.1 : 0)
   const activityIntensity = Math.max(0, Math.min(1, Number(rawIntensity.toFixed(2))))
 
   const activeThemeId = userdataDir ? readActiveThemeId(userdataDir) : null
@@ -718,6 +741,7 @@ export function queryLiveTelemetry(db, { threadId = null, userdataDir = null } =
     tokens,
     workflows,
     interactions,
+    ultracode: isUltracodeThread(db, focalThreadId),
     activityIntensity,
     activeThemeId,
   }
@@ -743,6 +767,7 @@ export async function readLiveTelemetrySnapshot({ baseDir, threadId = null } = {
       tokens: { inputTokens: null, outputTokens: null, cachedInputTokens: null, usedTokens: null, maxTokens: null },
       workflows: [],
       interactions: [],
+      ultracode: false,
       activityIntensity: 0,
       activeThemeId: readActiveThemeId(userdataDir),
     }

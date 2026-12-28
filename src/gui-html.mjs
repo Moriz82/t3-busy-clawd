@@ -700,7 +700,7 @@ export function renderGuiHtml() {
               <div class="field">
                 <label for="sel-hyp-trigger">Activation Trigger</label>
                 <select id="sel-hyp-trigger">
-                  <option value="auto">Auto (Ultracode / Workflows / 2+ Subagents)</option>
+                  <option value="auto">Any 2+ Subagents Too</option>
                   <option value="ultracode-workflow">Ultracode &amp; Workflows Only</option>
                   <option value="always">Always On</option>
                 </select>
@@ -1342,14 +1342,14 @@ function syncFormControls() {
 
   const hyp = state.config.hyperspace || {};
   document.getElementById('sel-hyp-style').value = hyp.style || 'backdrop-rail';
-  document.getElementById('sel-hyp-trigger').value = hyp.trigger || 'auto';
+  document.getElementById('sel-hyp-trigger').value = hyp.trigger;
   document.getElementById('rng-hyp-op').value = String(hyp.opacity ?? 0.72);
   document.getElementById('lbl-hyp-op').textContent = Math.round((hyp.opacity ?? 0.72) * 100) + '%';
   document.getElementById('rng-hyp-spd').value = String(hyp.warpSpeed ?? 1);
   document.getElementById('lbl-hyp-spd').textContent = Number(hyp.warpSpeed ?? 1).toFixed(1) + 'x';
   document.getElementById('chk-hyp-links').checked = hyp.showInteractions !== false;
   document.getElementById('chk-hyp-preview').checked = Boolean(hyp.previewMode);
-  document.getElementById('pill-hyper').textContent = hyp.style === 'off' ? 'off' : (hyp.previewMode ? 'preview' : (hyp.trigger || 'auto'));
+  document.getElementById('pill-hyper').textContent = hyp.style === 'off' ? 'off' : (hyp.previewMode ? 'preview' : (hyp.trigger));
 
   const fx = state.config.effects || {};
   document.getElementById('chk-fx-enabled').checked = fx.enabled !== false;

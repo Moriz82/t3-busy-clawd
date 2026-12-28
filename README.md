@@ -28,6 +28,8 @@ Adapted from [`samyin999/busy-clawd`](https://github.com/samyin999/busy-clawd) (
 
 ### Purple Hyperspace Ultracode & Multi-Agent Interactions (Works on All Themes)
 
+By default this appears only while the thread on screen runs with T3 Code's Ultracode option, or has a running workflow. Set **When Hyperspace activates** to **Any 2+ Agents Too** to also show it for ordinary subagent groups, labelled `SWARM`.
+
 ![Purple Hyperspace Ultracode visualizer on stock T3 Code](docs/hyperspace-ultracode.png)
 
 ![Expandable Purple Hyperspace stage and top-left ticker](docs/hyperspace-stage.png)

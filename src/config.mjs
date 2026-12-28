@@ -71,7 +71,7 @@ export const DEFAULT_CONFIG = {
   },
   hyperspace: {
     style: 'backdrop-rail',
-    trigger: 'auto',
+    trigger: 'ultracode-workflow',
     opacity: 0.72,
     warpSpeed: 1.0,
     showInteractions: true,
