@@ -66,6 +66,7 @@ export const DEFAULT_CONFIG = {
     lead: 'auto',
     providers: {}, // provider instance id or driver -> avatar id
     models: {}, // model family ('opus', 'neon', ...) or full model id -> avatar id
+    dressAll: false, // outfits also on the built-in characters that have a look of their own
   },
   subagents: {
     avatarMode: 'auto', // auto = each agent's own provider and model, lead = same as the lead, fixed = avatar below
@@ -122,9 +123,9 @@ function clampNum(v, min, max, fallback) {
 }
 
 const AVATAR_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
-const avatarId = (value, fallback) => (AVATAR_ID.test(value) ? value : fallback)
+const avatarId = (value, fallback) => (typeof value === 'string' && AVATAR_ID.test(value) ? value : fallback)
 const avatarMap = raw =>
-  Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).filter(([, id]) => AVATAR_ID.test(id)).slice(0, 200))
+  Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).filter(([, id]) => avatarId(id)).slice(0, 200))
 
 export function normalizeConfig(parsed) {
   const base = structuredClone(DEFAULT_CONFIG)
@@ -156,6 +157,7 @@ export function normalizeConfig(parsed) {
       lead: avatarId(rawAvatars.lead, base.avatars.lead),
       providers: avatarMap(rawAvatars.providers),
       models: avatarMap(rawAvatars.models),
+      dressAll: rawAvatars.dressAll === true,
     },
     subagents: {
       avatarMode: SUBAGENT_AVATAR_MODES.includes(rawSubs.avatarMode) ? rawSubs.avatarMode : base.subagents.avatarMode,

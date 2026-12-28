@@ -65,11 +65,15 @@ function crownOf(rows, isMiddle) {
  * the body, `-` the hand color, and any letter or digit a color from `colors`.
  * Everything is measured from the top left of the body. `front` is on it and turns with it, `crown` is what a hat
  * takes the place of, and `around` is the rest.
+ * To look less like Clawd: with `feet: true` whatever is drawn under the body's 16 pixels is his feet, in place of the four legs.
+ * `arms` is a color for the arms, or false for hands that float. `eye` is { wide, tall, inward, smile }, each in pixels: Clawd's
+ * are 2 by 4, and `inward` moves both toward the middle, where 6 makes them one. `smile` is `inward` for smiling eyes.
  */
-export function compileSkin({ colors, art = [], dot = 2 }) {
-  const skin = { body: colors.body, hands: colors.hands, eyes: colors.eyes ?? null, cut: null, front: [], crown: [], around: [] }
+export function compileSkin({ colors, art = [], dot = 2, feet = false, arms = colors.body, eye }) {
+  const skin = { body: colors.body, hands: colors.hands, eyes: colors.eyes ?? (eye ? '#1f1e1d' : null), eye: { wide: 2, tall: 4, inward: 0, smile: eye?.inward ?? 0, ...eye }, arms: arms || null, feet: null, cut: null, front: [], crown: [], around: [] }
   if (art.length === 0) return skin
   const { left, top, wide } = bodyIn(art, dot)
+  const sole = feet ? top + 16 / dot : art.length
   const isBody = (x, y) => y >= top && x >= left && x < left + wide
   const colorAt = (x, y) => {
     const ch = art[y][x]
@@ -82,13 +86,21 @@ export function compileSkin({ colors, art = [], dot = 2 }) {
   const crown = crownOf(art.slice(0, top), x => (x - left) * dot >= 4 && (x - left) * dot < 20)
   const isCrown = (x, y) => crown.has(y * art[0].length + x)
 
-  skin.front = pieces(isBody)
+  const isFoot = y => y >= sole
+  if (feet) skin.feet = rectsOf(art[0].length, art.length, (x, y) => (isFoot(y) && !'._'.includes(art[y][x]) ? ('#@'.includes(art[y][x]) ? colors.body : colorAt(x, y)) : null)).map(([x, y, w, h, color]) => [(x - left) * dot, (y - sole) * dot, w * dot, h * dot, color])
+  skin.front = pieces((x, y) => isBody(x, y) && !isFoot(y))
   skin.crown = pieces(isCrown)
-  skin.around = pieces((x, y) => !isBody(x, y) && !isCrown(x, y))
+  skin.around = pieces((x, y) => !isFoot(y) && !isBody(x, y) && !isCrown(x, y))
   if (art.some(line => line.includes('_'))) {
-    const rows = art.slice(top)
+    const rows = art.slice(top, sole)
     skin.cut = rectsOf(wide, rows.length, (x, y) => (rows[y][left + x] === '_' ? null : colors.body)).map(([x, y, w, h, color]) => [x * dot, y * dot, w * dot, h * dot, color])
-    skin.cut.push([0, rows.length * dot, BODY_WIDTH, LONG, colors.body])
+    if (!feet) skin.cut.push([0, rows.length * dot, BODY_WIDTH, LONG, colors.body])
+  }
+  // A body that is drawn longer goes on as it ended, so that nothing else shows between it and its feet.
+  if (feet) {
+    const last = art[sole - 1]
+    const hem = rectsOf(wide, 1, x => (last[left + x] === '_' ? null : (colorAt(left + x, sole - 1) ?? colors.body)))
+    skin.front.push(...hem.map(([x, , w, , color]) => [x * dot, 16, w * dot, LONG, color]))
   }
   return skin
 }

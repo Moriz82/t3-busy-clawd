@@ -13,6 +13,8 @@ const CLAY = '#d97757'
 const HAND = '#bf5f3e'
 const INK = '#1f1e1d'
 const GRAY = '#7f958a'
+/** How far his feet are under his body. */
+const FEET = 4
 const HELPER_WIDTH = 38
 const HELPER_INSET = 2
 const HIS_LEFT = 12
@@ -24,7 +26,7 @@ const half = n => Math.round(n * 2) / 2
 const stages = new WeakMap()
 
 /** `look` = a compiled skin or sheet, or null for Clawd himself. */
-const performer = (look, { isMini, isBare, hasHat, hat, t, names }) => ({ look, isMini, isBare, hasHat, hat, t, names, isSheet: look !== null && 'rows' in look, at: null, laptop: null })
+const performer = (look, { isMini, isBare, hasHat, hat, t, names }) => ({ look, isMini, isBare, hasHat, hat, t, names, isSheet: look !== null && 'rows' in look, at: null, laptop: null, hasLegs: false })
 
 function stageFor(engine) {
   const known = stages.get(engine.paint)
@@ -95,6 +97,14 @@ function take(engine, stage, part) {
   const [, , w, h] = part
   if (color === CLAY) {
     if (isSeal(w, h) || isPressed(engine, now)) return lay(parts, part)
+    if (!from.isSheet && w === 2 && h <= 5) {
+      from.hasLegs = true
+      if (from.look.feet !== null) return
+    }
+    if (!from.isSheet && w === 5 && h === 4) {
+      if (from.look.arms !== null) lay(parts, [part[0], part[1], w, h, from.look.arms])
+      return
+    }
     now.body = part
     if (!from.isSheet) lay(parts, [part[0], part[1], w, h, from.look.body])
     return
@@ -120,7 +130,15 @@ function takeEye(parts, who, part, wide, high, most) {
   const { at, look, isSheet } = who
   const isEye = color === INK && at !== null && (isSheet || look.eyes) && w <= most && h <= most && w >= 1 && h >= 1 && x >= at[0] && x + w <= at[0] + wide + at[2] && y >= at[1] && y + h <= at[1] + high
   if (!isEye) lay(parts, part)
-  else if (!isSheet) lay(parts, [x, y, w, h, look.eyes])
+  else if (!isSheet) lay(parts, [...shapedEye(look.eye, part, at[0] + (wide + at[2]) / 2, wide / 24), look.eyes])
+}
+
+/** An open eye in its own size, and either of them nearer to the middle. A smile is drawn in dots and is wider than an eye. */
+function shapedEye({ wide, tall, inward, smile }, [x, y, w, h], middle, scale) {
+  const near = w === 2 * scale && h === 2 * scale ? smile : inward
+  const across = x + (x + w / 2 < middle ? near : -near) * scale
+  if (w !== 2 * scale || h !== 4 * scale) return [across, y, w, h]
+  return [across + ((2 - wide) * scale) / 2, y + ((4 - tall) * scale) / 2, wide * scale, tall * scale]
 }
 
 function takeMini(engine, now, who, part) {
@@ -134,6 +152,14 @@ function takeMini(engine, now, who, part) {
     const other = isLaptop ? (h > 1 ? now.lead.look : null) : who.look
     if (isLaptop || isSeal(w, h) || left >= LAPTOP) return lay(parts, other?.body && !isSeal(w, h) ? [x, y, w, h, other.body] : part)
     if (w === 12) return drawMiniBody(engine, now, who, part)
+    if (!who.isSheet && w === 1 && h <= 3) {
+      who.hasLegs = true
+      if (who.look.feet !== null) return
+    }
+    if (!who.isSheet && w === 2 && h === 2) {
+      if (who.look.arms !== null) lay(parts, [x, y, w, h, who.look.arms])
+      return
+    }
     if (!who.isSheet) lay(parts, [x, y, w, h, who.look.body])
     return
   }
@@ -210,7 +236,8 @@ function drawRects(engine, rects, x, y, long, shift = 0) {
   }
 }
 
-function drawFeatures(engine, { look, hasHat }, x, y, long) {
+function drawFeatures(engine, { look, hasHat, hasLegs }, x, y, long) {
+  if (look.feet !== null && hasLegs) drawRects(engine, look.feet, x, y + long, FEET)
   drawRects(engine, look.around, x, y, long)
   if (!hasHat) drawRects(engine, look.crown, x, y, long)
   if (look.front.length === 0 || engine.isBack()) return

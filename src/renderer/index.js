@@ -1,5 +1,5 @@
 import { ACTIONS } from '../activity.mjs'
-import { setCustomAvatars } from '../avatars/index.js'
+import { dressEveryone, setCustomAvatars } from '../avatars/index.js'
 import { hyperspaceShouldRun, threadIdFromLocation } from './scope.js'
 import { RetroSoundEngine } from './audio.js'
 import { ClawdCanvasController } from './clawd-canvas.js'
@@ -310,6 +310,7 @@ function bootBusyClawdRenderer() {
       }
 
       const reducedMotion = Boolean(reducedMotionQuery.matches)
+      dressEveryone(config?.avatars?.dressAll)
 
       if (config?.effects?.enabled === false) {
         clawd.unmount()

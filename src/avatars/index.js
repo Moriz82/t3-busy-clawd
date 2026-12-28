@@ -118,6 +118,16 @@ export function resolveAvatarId({ driver, provider, model } = {}, { lead, provid
   return picks.find(id => id !== undefined && has(id)) ?? 'generic'
 }
 
+let isEveryoneDressed = false
+/** Outfits are cut for Clawd and hide most of anyone else. With `avatars.dressAll` in the config all of them wear theirs. */
+export function dressEveryone(on) {
+  isEveryoneDressed = Boolean(on)
+}
+/** Whether this avatar goes without the outfit it is given. Clawd and the user's own sprites never do. */
+const keepsOwnLook = id => !isEveryoneDressed && !custom.has(id) && Boolean(builtin.get(id))
+/** Who to show an outfit on: the avatar itself, or Clawd when it would not wear it. */
+export const modelFor = id => (keepsOwnLook(id) ? 'clawd' : id)
+
 /**
  * engine.frame with each performer drawn as their avatar.
  * args = the engine.frame arguments, in order. cast = { lead: avatarId, minis: avatarId[] (by place) }.
@@ -125,5 +135,9 @@ export function resolveAvatarId({ driver, provider, model } = {}, { lead, provid
  * Returns engine parts: [x, y, w, h, color][], in the same coordinate space.
  */
 export function castFrame(engine, args, { lead = 'clawd', minis = [], action, miniActions } = {}) {
+  if (keepsOwnLook(lead) && args[8]?.outfit) args = args.with(8, { ...args[8], outfit: {} })
+  if (args[4]?.helpers.some(({ place }) => keepsOwnLook(minis[place]))) {
+    args = args.with(4, { ...args[4], helpers: args[4].helpers.map(helper => (keepsOwnLook(minis[helper.place]) ? { ...helper, wears: {} } : helper)) })
+  }
   return drawCast(engine, args, { lead: lookOf(lead), minis: minis.map(lookOf), action, miniActions })
 }

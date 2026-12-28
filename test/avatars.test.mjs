@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { MODEL_FAMILIES, PROVIDERS, castFrame, listAvatars, resolveAvatarId, setCustomAvatars } from '../src/avatars/index.js'
+import { MODEL_FAMILIES, PROVIDERS, castFrame, dressEveryone, listAvatars, resolveAvatarId, setCustomAvatars } from '../src/avatars/index.js'
 import { decodePng } from '../src/avatars/png-decode.mjs'
 import { ROSTER } from '../src/avatars/roster.js'
 import { drawSheet, starterSheet } from '../src/avatars/starter-sheet.mjs'
 import { addSprite, createStarter, loadSprites, readSprite, removeSprite } from '../src/custom-sprites.mjs'
+import { normalizeConfig } from '../src/config.mjs'
 import * as engine from '../src/vendor-engine.mjs'
 
 const CLAY = '#d97757'
@@ -103,7 +104,25 @@ test('a color stays with its performer and off the props', () => {
   assert.deepEqual(parts.filter(([x, , , , color]) => color === CLAY && x > 76), engine.frame(...args).filter(([x, y, w, h, color]) => color === CLAY && x > 76 && !(w === 24 && h > 5)))
 })
 
-test('a hat goes over a head, and what is in its way makes room', () => {
+test('settings without a lead follow the model', () => {
+  assert.equal(normalizeConfig({ avatars: { providers: {} } }).avatars.lead, 'auto')
+  assert.equal(normalizeConfig({ avatars: { lead: 'opus' } }).avatars.lead, 'opus')
+})
+
+test('a built-in character keeps its own look unless everyone is dressed', () => {
+  const outfit = { hat: 'crown', clothes: Object.keys(engine.WARDROBE.clothes)[0] }
+  const helpers = wears => [{ id: 3, look: 0, wears, age: 30, place: 0 }]
+  const frame = (avatar, wears) => castFrame(engine, ['idle', 0, 0, undefined, { helpers: helpers(wears), room: 1, most: 5 }, 0, undefined, false, { outfit: wears }], { lead: avatar, minis: [avatar] })
+  assert.notDeepEqual(frame('clawd', outfit), frame('clawd', {}))
+  assert.deepEqual(frame('opus', outfit), frame('opus', {}))
+  dressEveryone(true)
+  assert.notDeepEqual(frame('opus', outfit), frame('opus', {}))
+  dressEveryone(false)
+})
+
+test('a hat goes over a head, and what is in its way makes room', t => {
+  dressEveryone(true)
+  t.after(() => dressEveryone(false))
   const frame = outfit => castFrame(engine, ['idle', 0, 0, undefined, nobody, 0, undefined, false, { outfit }], { lead: 'astra' })
   const isStar = ([, , , , color]) => color === '#ffd95a'
   assert.ok(frame({}).some(isStar))

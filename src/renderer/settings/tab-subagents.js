@@ -1,7 +1,8 @@
+import { modelFor } from '../../avatars/index.js'
 import { block, el, section, stack, tileGrid } from './dom.js'
 import { agentAvatar, drawSquad, drawPortrait } from './draw.js'
 import { applySquad, wearsSquad } from './looks.js'
-import { avatarPicker, outfitPicker } from './pickers.js'
+import { avatarPicker, dressAllToggle, outfitPicker } from './pickers.js'
 import { MockChat, SAMPLE_AGENTS } from './stage.js'
 
 const OVERFLOW = [
@@ -69,7 +70,7 @@ export function subagentsTab(page) {
       label: `Place ${place + 1}`,
       desc: place === 0 && 'Next to the lead',
       picture: page.canvas(
-        (c, ms, playing) => drawPortrait(c, { avatar: helperAvatars()[place], outfit: page.config().minis[place], fx: page.config().fx, ms, playing }),
+        (c, ms, playing) => drawPortrait(c, { avatar: modelFor(helperAvatars()[place]), outfit: page.config().minis[place], fx: page.config().fx, ms, playing }),
         'hover',
         'is-portrait',
       ),
@@ -156,13 +157,14 @@ export function subagentsTab(page) {
       fixedPicker,
     ]),
     section('What they wear', [
+      dressAllToggle(controls),
       choice(
         'What they wear',
         [
           { id: 'squad', label: 'Squad', desc: 'The outfits set below' },
           { id: 'lead', label: "The lead's outfit", desc: 'Everyone matches' },
           { id: 'none', label: 'Nothing', desc: 'Plain helpers' },
-        ].map(o => ({ ...o, picture: helpers(() => helperOutfits(o.id)) })),
+        ].map(o => ({ ...o, picture: helpers(() => helperOutfits(o.id), () => helperAvatars().map(modelFor)) })),
         cfg => cfg.subagents.outfitMode,
         (cfg, id) => { cfg.subagents.outfitMode = id },
       ),
@@ -173,7 +175,7 @@ export function subagentsTab(page) {
         squads.map(crew =>
           controls.tile({
             label: crew.name,
-            picture: helpers(() => crew.minis || [{}, {}, {}, {}, {}]),
+            picture: helpers(() => crew.minis || [{}, {}, {}, {}, {}], () => helperAvatars().map(modelFor)),
             isOn: cfg => wearsSquad(cfg, crew),
             onPick: () =>
               controls.commit(cfg => {

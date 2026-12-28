@@ -28,7 +28,7 @@ Clawd shows the action the agent on screen is taking right now: editing a file, 
 
 ## A character for every provider and model
 
-Opus, Sonnet, Haiku, Fable, Mythos, Codex (Astra, Sol, Terra, Luna), Antigravity (Neon, Carbon, Helium, Hydrogen), Grok, DeepSeek and others each have their own avatar. Clawd becomes the model running the thread, and each helper becomes the model of its agent. Change any of them, or pin one character for everything, in **Settings -> Busy Clawd -> Character**.
+Opus, Sonnet, Haiku, Fable, Mythos, Codex (Astra, Sol, Terra, Luna), Antigravity (Neon, Carbon, Helium, Hydrogen), Grok, DeepSeek and others each have their own avatar. Opus, Sonnet and the Codex family were each designed by the model they show. Clawd becomes the model running the thread, and each helper becomes the model of its agent. Change any of them, or pin one character for everything, in **Settings -> Busy Clawd -> Character**.
 
 ![All avatars](docs/avatars.png)
 
@@ -61,7 +61,7 @@ Every option has a live preview. The stage at the top can play any action with a
 
 ![Native Busy Clawd tab inside T3 Code Settings](docs/native-settings-tab.png)
 
-Helpers have their own page: avatar, outfit, size, names, status and what happens when there are many. A squad dresses only the helpers. **Presets -> Full looks** dresses everyone at once.
+Helpers have their own page: avatar, outfit, size, names, status and what happens when there are many. A squad dresses only the helpers. Outfits are cut for Clawd, so Opus, Sonnet, Codex and the other built-in characters keep their own look; turn on **Dress every character** to put outfits on them too. **Presets -> Full looks** dresses everyone at once.
 
 ![Subagent settings](docs/settings-subagents.png)
 

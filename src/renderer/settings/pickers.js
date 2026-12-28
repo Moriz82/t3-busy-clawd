@@ -1,5 +1,5 @@
 /** Pickers shared by several tabs: an avatar, and one performer's outfit. */
-import { listAvatars } from '../../avatars/index.js'
+import { listAvatars, modelFor } from '../../avatars/index.js'
 import { button, el, tileGrid } from './dom.js'
 import { drawPortrait } from './draw.js'
 import { dress } from './looks.js'
@@ -29,6 +29,14 @@ export function avatarPicker(page, { label, first, get, set }) {
   )
 }
 
+export const dressAllToggle = controls =>
+  controls.toggle({
+    title: 'Dress every character',
+    desc: 'Off, only Clawd and your own sprites wear outfits. Opus, Codex and the others keep their own look.',
+    get: cfg => cfg.avatars.dressAll,
+    set: (cfg, v) => { cfg.avatars.dressAll = v },
+  })
+
 /** place = 'lead' or 0..4. */
 export function outfitPicker(page, place) {
   const { controls, catalog } = page
@@ -45,7 +53,7 @@ export function outfitPicker(page, place) {
       node: controls.tile({
         label: item.name,
         picture: page.canvas(
-          (c, ms, playing) => drawPortrait(c, { avatar: page.leadAvatar(), outfit: item.id ? { [slot.id]: item.id } : {}, fx: page.config().fx, ms, playing }),
+          (c, ms, playing) => drawPortrait(c, { avatar: modelFor(page.leadAvatar()), outfit: item.id ? { [slot.id]: item.id } : {}, fx: page.config().fx, ms, playing }),
           'hover',
           'is-portrait',
         ),
