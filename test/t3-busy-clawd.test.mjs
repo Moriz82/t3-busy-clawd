@@ -214,7 +214,6 @@ test('GUI settings server serves catalog, thumbnails, live preview, telemetry, p
     assert.ok(html.includes('Busy Clawd Settings'))
 
     const healthRes = await fetch(gui.url + '/api/health')
-    assert.equal(healthRes.headers.get('access-control-allow-origin'), '*')
     const health = await healthRes.json()
     assert.equal(health.ok, true)
 

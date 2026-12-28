@@ -213,7 +213,6 @@ function readJsonBody(req, most = 512_000) {
 }
 
 const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 }
@@ -221,15 +220,24 @@ const CORS_HEADERS = {
 /** A 512 KB picture in base64, with its manifest around it. */
 const SPRITE_BODY = 800_000
 
-/** Every answer is open to any website, so what writes a file asks where it comes from. Browsers always say so when they post. */
-export function mayWrite(origin) {
-  if (origin === undefined || origin === 't3code://app') return true
+const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]']
+
+function isAllowedOrigin(origin) {
+  if (/^t3code(-dev)?:\/\/app$/.test(origin)) return true
   try {
     const { protocol, hostname } = new URL(origin)
-    return (protocol === 'http:' || protocol === 'https:') && ['127.0.0.1', 'localhost', '[::1]'].includes(hostname)
+    return (protocol === 'http:' || protocol === 'https:') && LOOPBACK.includes(hostname)
   } catch {
     return false
   }
+}
+
+/**
+ * Any website can send requests to this port. Browsers name the site in Origin, always so for a POST and for anything a
+ * script wants to read. Host catches a site that points its own name at 127.0.0.1, whose reads carry no Origin.
+ */
+function isFromHere({ headers: { host, origin } }) {
+  return LOOPBACK.includes(String(host).replace(/:\d+$/, '')) && (origin === undefined || isAllowedOrigin(origin))
 }
 
 function sendJson(res, status, data) {
@@ -287,6 +295,9 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
 
   const server = createServer(async (req, res) => {
     try {
+      if (!isFromHere(req)) return sendJson(res, 403, { error: 'Only T3 Code and pages on this computer can use Busy Clawd.' })
+      res.setHeader('Vary', 'Origin')
+      if (req.headers.origin) res.setHeader('Access-Control-Allow-Origin', req.headers.origin)
       const url = new URL(req.url || '/', `http://${host}:${port}`)
       if (req.method === 'OPTIONS') {
         res.writeHead(204, CORS_HEADERS)
@@ -335,7 +346,6 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         return sendJson(res, 200, loadSprites())
       }
       if (req.method === 'POST' && (url.pathname === '/api/sprites' || url.pathname === '/api/sprites/delete')) {
-        if (!mayWrite(req.headers.origin)) return sendJson(res, 403, { error: 'Sprites can only be changed from T3 Code or this computer.' })
         const body = await readJsonBody(req, SPRITE_BODY)
         const result = url.pathname === '/api/sprites' ? { sprite: addSprite(body) } : { removed: removeSprite(body.id) }
         spriteWatcher.look()
@@ -361,7 +371,7 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         const result =
           body.action === 'uninstall'
             ? uninstallPluginHook()
-            : installPluginHook({ systemBin: body.systemBin })
+            : installPluginHook()
         return sendJson(res, 200, result)
       }
       if (req.method === 'GET' && url.pathname === '/assets/vendor-engine-browser.js') {

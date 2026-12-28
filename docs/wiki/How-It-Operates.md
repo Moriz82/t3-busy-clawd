@@ -37,6 +37,7 @@ Many steps are very short. Thus the plugin continues to show a completed step fo
 - The bridge opens the T3 Code database as read-only.
 - The bridge listens only on `127.0.0.1`. Other computers cannot connect to it.
 - The plugin does not send your data to the internet.
+- The bridge accepts requests only from T3 Code and from pages on your computer. It refuses requests from websites.
 - The bridge has no password. Other programs on your computer can read its data, for example the titles of your threads.
 - The plugin writes your settings and sprites in `~/.config/t3-busy-clawd`.
 - When you select a T3 Code color, the plugin also installs a theme in T3 Code.
