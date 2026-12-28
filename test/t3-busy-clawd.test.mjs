@@ -213,3 +213,17 @@ test('GUI settings server serves catalog, thumbnails, live preview, and theme ex
     await gui.close()
   }
 })
+
+test('reactive CSS targets [data-chat-canvas] with equal-specificity :where() state rules', () => {
+  const { theme } = buildTheme({ scale: 1 })
+  assert.ok(theme.css.includes(':where([data-chat-canvas],[data-side-chat-pane]):where('))
+  assert.equal(theme.css.includes(':is([data-workspace-area="conversation"],[data-side-chat-pane])'), false)
+  assert.ok(theme.css.includes('[data-streaming]'))
+  assert.ok(theme.css.includes('svg.lucide-code-xml'))
+  assert.ok(theme.css.includes('div:has(>div>.live-tool-shine)'))
+  assert.ok(theme.css.includes('[data-timeline-row-kind="working"] .live-activity-focus'))
+  // Ensure no broken virtualizer :last-child / :last-of-type selectors on timeline rows
+  assert.equal(theme.css.includes('[data-timeline-row-kind="message"][data-message-role="assistant"]:last-child'), false)
+  assert.equal(theme.css.includes('[data-timeline-row-kind="work"]:last-of-type'), false)
+  assert.equal(theme.css.includes('[data-timeline-row-kind="context-compaction"]:last-child'), false)
+})

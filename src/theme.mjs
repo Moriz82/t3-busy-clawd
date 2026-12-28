@@ -7,11 +7,11 @@ export const LIVE_MARKER_START = '/* t3-busy-clawd:live-start */'
 export const LIVE_MARKER_END = '/* t3-busy-clawd:live-end */'
 
 const ANCHOR = '[data-slot="composer-host"]>div:has([data-chat-composer-form])'
-const PANES = ':is([data-workspace-area="conversation"],[data-side-chat-pane])'
+const PANES = ':where([data-chat-canvas],[data-side-chat-pane])'
 
 function buildStateRule(paneCondition, rowId, durationMs, extraDecl = '') {
   const row = SCENE_ROW_INDEX[rowId]
-  return `${PANES}${paneCondition} ${ANCHOR}::before{--t3bc-row:${row};--t3bc-dur:${durationMs}ms;${extraDecl}}`
+  return `${PANES}:where(${paneCondition}) ${ANCHOR}::before{--t3bc-row:${row};--t3bc-dur:${durationMs}ms;${extraDecl}}`
 }
 
 /**
@@ -77,93 +77,95 @@ export function buildBusyClawdCss({
     `[data-slot="composer-host"],${ANCHOR},[data-chat-composer-form="true"]{overflow:visible!important}`,
     `${ANCHOR}{position:relative!important}`,
     /* Main Clawd sprite perched flush on top of the composer card */
-    `${ANCHOR}::before{content:"";position:absolute;bottom:100%;${posRule}width:var(--t3bc-w);height:var(--t3bc-h);pointer-events:none;z-index:30;image-rendering:pixelated;image-rendering:crisp-edges;background-image:url("${mainDataUri}");background-repeat:no-repeat;background-size:calc(var(--t3bc-w) * var(--t3bc-cols)) calc(var(--t3bc-h) * var(--t3bc-rows));background-position-y:calc(var(--t3bc-h) * var(--t3bc-row) * -1);${fxFilter}animation:${mainAnim};will-change:background-position}`,
+    `${ANCHOR}::before{content:"";display:block;position:absolute;bottom:100%;${posRule}width:var(--t3bc-w);height:var(--t3bc-h);pointer-events:none;z-index:30;image-rendering:pixelated;image-rendering:crisp-edges;background-image:url("${mainDataUri}");background-repeat:no-repeat;background-size:calc(var(--t3bc-w) * var(--t3bc-cols)) calc(var(--t3bc-h) * var(--t3bc-rows));background-position-y:calc(var(--t3bc-h) * var(--t3bc-row) * -1);${fxFilter}animation:${mainAnim};will-change:background-position}`,
   ]
 
   if (showMinis) {
     lines.push(
       /* Helper mini Clawds to Clawd's left, revealed when subagents are active */
-      `${ANCHOR}::after{content:"";position:absolute;bottom:100%;${minisPosRule}width:var(--t3bc-mw);height:var(--t3bc-h);pointer-events:none;z-index:29;image-rendering:pixelated;image-rendering:crisp-edges;background-image:url("${minisDataUri}");background-repeat:no-repeat;background-size:calc(var(--t3bc-mw) * var(--t3bc-cols)) calc(var(--t3bc-h) * var(--t3bc-mrows));background-position-y:calc(var(--t3bc-h) * var(--t3bc-mrow) * -1);${fxFilter}animation:t3bc-mstep 2400ms steps(${FRAME_COLS},end) infinite;opacity:var(--t3bc-minis);transition:opacity 180ms ease-out;will-change:background-position,opacity}`,
+      `${ANCHOR}::after{content:"";display:block;position:absolute;bottom:100%;${minisPosRule}width:var(--t3bc-mw);height:var(--t3bc-h);pointer-events:none;z-index:29;image-rendering:pixelated;image-rendering:crisp-edges;background-image:url("${minisDataUri}");background-repeat:no-repeat;background-size:calc(var(--t3bc-mw) * var(--t3bc-cols)) calc(var(--t3bc-h) * var(--t3bc-mrows));background-position-y:calc(var(--t3bc-h) * var(--t3bc-mrow) * -1);${fxFilter}animation:t3bc-mstep 2400ms steps(${FRAME_COLS},end) infinite;opacity:var(--t3bc-minis);transition:opacity 180ms ease-out;will-change:background-position,opacity}`,
     )
   }
 
-  /* ---- Live DOM State Reactivity (lowest to highest priority) ---- */
-  const WORKING = `:has([data-timeline-row-kind="working"],[data-chat-composer-form] button[aria-label="Stop generation"],[data-chat-composer-form] button[aria-label="Stopping"])`
+  /* ---- Live DOM State Reactivity (strict lowest-to-highest priority via equal :where() specificity) ---- */
+  const WORKING = `:has([data-timeline-row-kind="working"],[data-timeline-row-kind="thinking"],[data-timeline-row-kind="work-live"],[data-streaming],[data-chat-composer-form] button[aria-label="Stop generation"],[data-chat-composer-form] button[aria-label="Stopping"])`
 
+  // 1. Base working fallback (any active run in this chat pane)
   lines.push(buildStateRule(WORKING, 'think', 2400))
-  lines.push(
-    buildStateRule(
-      `${WORKING}:has([data-timeline-row-kind="message"][data-message-role="assistant"]:last-child)`,
-      'reply',
-      2400,
-    ),
-  )
-  lines.push(buildStateRule(':has([data-timeline-row-kind="thinking"])', 'think', 2400))
-  lines.push(buildStateRule(`${WORKING}:has([data-timeline-row-kind="proposed-plan"])`, 'plan', 2600))
 
-  const LIVE_ROW = ':is([data-timeline-row-kind="work-live"],[data-timeline-row-kind="work"]:has(.live-tool-shine))'
+  // 2. Live work row fallback (work-live only exists while isWorking=true; :last-child skips any prior muted thought)
+  const LIVE_TOOL = '[data-timeline-row-kind="work-live"] button>:last-child'
   lines.push(
-    buildStateRule(`${WORKING}:has(${LIVE_ROW} svg.lucide-brain)`, 'think', 2400),
-    buildStateRule(`${WORKING}:has(${LIVE_ROW} :is(svg.lucide-eye,svg.lucide-search))`, 'read', 2400),
-    buildStateRule(`${WORKING}:has(${LIVE_ROW} svg.lucide-globe)`, 'web', 2400),
-    buildStateRule(`${WORKING}:has(${LIVE_ROW} :is(svg.lucide-square-pen,svg.lucide-code))`, 'code', 2400),
-    buildStateRule(`${WORKING}:has(${LIVE_ROW} svg.lucide-terminal)`, 'command', 2400),
-    buildStateRule(`${WORKING}:has(${LIVE_ROW} :is(svg:not(.lucide),svg.lucide-smartphone))`, 'mouse', 2400),
-    buildStateRule(`${WORKING}:has(${LIVE_ROW} svg.lucide-bot)`, 'team', 2400),
+    buildStateRule(`:has(${LIVE_TOOL} svg.lucide-brain)`, 'think', 2400),
+    buildStateRule(`:has(${LIVE_TOOL} :is(svg:not(.lucide),svg.lucide-smartphone))`, 'mouse', 2400),
+    buildStateRule(`:has(${LIVE_TOOL} img)`, 'web', 2400),
+    buildStateRule(`:has(${LIVE_TOOL} :is(svg.lucide-eye,svg.lucide-search))`, 'read', 2400),
+    buildStateRule(`:has(${LIVE_TOOL} svg.lucide-globe)`, 'web', 2400),
+    buildStateRule(`:has(${LIVE_TOOL} :is(svg.lucide-square-pen,svg.lucide-code-xml,svg.lucide-code))`, 'code', 2400),
+    buildStateRule(`:has(${LIVE_TOOL} :is(svg.lucide-terminal,svg.lucide-wrench,svg.lucide-hammer,svg.lucide-zap))`, 'command', 2400),
+    buildStateRule(`:has(${LIVE_TOOL} svg.lucide-list-todo)`, 'plan', 2600),
+    buildStateRule(`:has(${LIVE_TOOL} svg.lucide-bot)`, 'team', 2400),
   )
 
+  // 3. Active subagents working row
+  lines.push(buildStateRule(':has([data-timeline-row-kind="working"] button[aria-expanded])', 'team', 2400))
+
+  // 4. Explicit thinking / waiting-on-agents row
   lines.push(
-    buildStateRule(
-      `${WORKING}:has([data-timeline-row-kind="work"]:last-of-type [data-v2-item-type="file_search"])`,
-      'read',
-      2400,
-    ),
-    buildStateRule(
-      `${WORKING}:has([data-timeline-row-kind="work"]:last-of-type [data-v2-item-type="web_search"])`,
-      'web',
-      2400,
-    ),
-    buildStateRule(
-      `${WORKING}:has([data-timeline-row-kind="work"]:last-of-type [data-v2-item-type="file_change"])`,
-      'code',
-      2400,
-    ),
-    buildStateRule(
-      `${WORKING}:has([data-timeline-row-kind="work"]:last-of-type [data-v2-item-type="command_execution"])`,
-      'command',
-      2400,
-    ),
+    buildStateRule(':has([data-timeline-row-kind="thinking"])', 'think', 2400),
+    buildStateRule(':has([data-timeline-row-kind="thinking"] svg.lucide-bot)', 'team', 2400),
+  )
+
+  // 5. Actively streaming assistant reply (ChatMarkdown sets data-streaming only while streaming)
+  lines.push(buildStateRule(':has([data-streaming])', 'reply', 2400))
+
+  // 6. Actively executing tool call (.live-tool-shine is only rendered on in-progress tools)
+  const ACTIVE_LIVE = '[data-timeline-row-kind="work-live"] div:has(>div>.live-tool-shine)'
+  lines.push(
+    buildStateRule(`:has(${ACTIVE_LIVE} svg.lucide-brain)`, 'think', 2400),
+    buildStateRule(`:has(${ACTIVE_LIVE} :is(svg:not(.lucide),svg.lucide-smartphone))`, 'mouse', 2400),
+    buildStateRule(`:has(${ACTIVE_LIVE} img)`, 'web', 2400),
+    buildStateRule(`:has(${ACTIVE_LIVE} :is(svg.lucide-eye,svg.lucide-search))`, 'read', 2400),
+    buildStateRule(`:has(${ACTIVE_LIVE} svg.lucide-globe)`, 'web', 2400),
+    buildStateRule(`:has(${ACTIVE_LIVE} :is(svg.lucide-square-pen,svg.lucide-code-xml,svg.lucide-code))`, 'code', 2400),
+    buildStateRule(`:has(${ACTIVE_LIVE} :is(svg.lucide-terminal,svg.lucide-wrench,svg.lucide-hammer,svg.lucide-zap))`, 'command', 2400),
+    buildStateRule(`:has(${ACTIVE_LIVE} svg.lucide-list-todo)`, 'plan', 2600),
+    buildStateRule(`:has(${ACTIVE_LIVE} svg.lucide-bot)`, 'team', 2400),
   )
 
   if (showMinis) {
+    const SUB_ACTIVE = `${WORKING}:has([data-timeline-row-kind="working"] button[aria-expanded],[data-timeline-row-kind="thinking"] svg.lucide-bot,${LIVE_TOOL} svg.lucide-bot,[data-subagent-panel-row])`
     lines.push(
-      `${PANES}${WORKING}:has([data-v2-item-type="subagent"],[data-subagent-panel-row],[data-timeline-row-kind="work-live"] svg.lucide-bot) ${ANCHOR}::after{--t3bc-minis:1;--t3bc-mrow:0}`,
-      `${PANES}${WORKING}:has([data-subagent-panel-row] ~ [data-subagent-panel-row],[data-v2-item-type="subagent"] ~ [data-v2-item-type="subagent"]) ${ANCHOR}::after{--t3bc-minis:1;--t3bc-mrow:1}`,
-      `${PANES}${WORKING}:has([data-subagent-panel-row] ~ [data-subagent-panel-row] ~ [data-subagent-panel-row]) ${ANCHOR}::after{--t3bc-minis:1;--t3bc-mrow:2}`,
+      `${PANES}:where(${SUB_ACTIVE}) ${ANCHOR}::after{--t3bc-minis:1;--t3bc-mrow:0}`,
+      `${PANES}:where(${SUB_ACTIVE}:has([data-v2-item-type="subagent"] ~ [data-v2-item-type="subagent"],[data-subagent-panel-row] ~ [data-subagent-panel-row])) ${ANCHOR}::after{--t3bc-minis:1;--t3bc-mrow:1}`,
+      `${PANES}:where(${SUB_ACTIVE}:has([data-v2-item-type="subagent"] ~ [data-v2-item-type="subagent"] ~ [data-v2-item-type="subagent"],[data-subagent-panel-row] ~ [data-subagent-panel-row] ~ [data-subagent-panel-row])) ${ANCHOR}::after{--t3bc-minis:1;--t3bc-mrow:2}`,
     )
   }
 
+  // 7. Actively compacting context or preparing worktree (.live-activity-focus is only rendered while active)
   lines.push(
     buildStateRule(
-      `${WORKING}:has([data-timeline-row-kind="context-compaction"]:last-child,[data-timeline-row-kind="working"] .live-tool-shine)`,
+      ':has([data-timeline-row-kind="context-compaction"] .live-activity-focus,[data-timeline-row-kind="working"] .live-activity-focus)',
       'compact',
       2800,
     ),
   )
 
+  // 8. Live failed tool call (stuck)
   lines.push(
     buildStateRule(
-      ':has([data-pending-user-input-options],[data-composer-banner-stack] [data-v2-item-type="approval_request"],[data-composer-banner-stack] [data-v2-item-type="user_input_request"],[data-v2-item-type="approval_request"] button:not(:disabled))',
-      'shielded',
-      2600,
+      `:has(${LIVE_TOOL} svg.lucide-circle-alert,[data-timeline-row-kind="work-live"] [aria-label="Tool call failed"])`,
+      'stuck',
+      2200,
     ),
   )
 
+  // 9. Highest priority: waiting for user approval, question answer, or secret card (shielded)
   lines.push(
     buildStateRule(
-      `${WORKING}:has([data-timeline-row-kind="work-live"] svg.lucide-circle-alert,[data-timeline-row-kind="work"]:last-of-type [data-v2-item-type="error"])`,
-      'stuck',
-      2200,
+      ':has([data-pending-user-input-options],[data-composer-banner-stack] [data-v2-item-type="approval_request"],[data-composer-banner-stack] [data-v2-item-type="user_input_request"],[data-v2-item-type="approval_request"] button:not(:disabled),[data-v2-item-type="secret_request"] form)',
+      'shielded',
+      2600,
     ),
   )
 
