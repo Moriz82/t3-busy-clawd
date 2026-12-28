@@ -18,6 +18,52 @@ import { encodePng, parseHexColor } from './png.mjs'
 export const FRAME_COLS = 16
 
 /**
+ * Additional security / cyber operations crews layered cleanly on top of upstream busy-clawd crews.
+ */
+export const CUSTOM_CREWS = {
+  blueTeam: {
+    name: 'Blue Team SOC',
+    also: 'blue team soc defender incident response',
+    him: { hat: 'headphones', clothes: 'navySuit', accessory: 'badge' },
+    minis: [
+      { hat: 'cap', clothes: 'navySuit', accessory: 'glasses' },
+      { hat: 'headphones', clothes: 'greySuit', accessory: 'clipboard' },
+      { hat: 'headphones', clothes: 'navySuit', accessory: 'badge' },
+      { hat: 'cap', clothes: 'business', accessory: 'glasses' },
+      { hat: 'headphones', clothes: 'navySuit' },
+    ],
+  },
+  redTeam: {
+    name: 'Red Team Ops',
+    also: 'red team offensive adversary pentest',
+    him: { hat: 'headphones', clothes: 'burgundySuit', accessory: 'shades' },
+    minis: [
+      { hat: 'beanie', clothes: 'hoodie', accessory: 'mask' },
+      { hat: 'headphones', clothes: 'hoodie', accessory: 'shades' },
+      { hat: 'beanie', clothes: 'burgundySuit', accessory: 'bandana' },
+      { hat: 'headphones', clothes: 'skeleton', accessory: 'shades' },
+      { hat: 'beanie', clothes: 'hoodie', accessory: 'shades' },
+    ],
+  },
+  hacked: {
+    name: 'Root Shell / Hacked',
+    also: 'hacked matrix breach glitch phosphor',
+    him: { hat: 'headphones', clothes: 'skeleton', accessory: 'shades' },
+    minis: [
+      { hat: 'beanie', clothes: 'hoodie', accessory: 'shades' },
+      { hat: 'headphones', clothes: 'skeleton', accessory: 'shades' },
+      { hat: 'beanie', clothes: 'skeleton', accessory: 'shades' },
+      { hat: 'headphones', clothes: 'hoodie', accessory: 'glasses' },
+      { hat: 'beanie', clothes: 'hoodie', accessory: 'shades' },
+    ],
+  },
+}
+
+export const ALL_CREWS = { ...CREWS, ...CUSTOM_CREWS }
+
+export const SPRITE_FX = ['none', 'blue-team', 'red-team', 'hacked']
+
+/**
  * All scenes baked into the main Clawd sprite sheet, in fixed row order.
  * Each scene renders 16 frames directly from upstream samyin999/busy-clawd.
  */
@@ -49,7 +95,7 @@ export const MAX_MINIS = 3 // 1, 2, or 3 animated mini Clawds standing to Clawd'
 export function resolveWardrobe({ crew, hat, clothes, accessory, minis } = {}) {
   let base = structuredClone(NOBODY)
   if (crew) {
-    const preset = CREWS[crew]
+    const preset = ALL_CREWS[crew]
     if (!preset) {
       throw new Error(`Unknown crew "${crew}". Run "t3-busy-clawd wardrobe" to see available crews.`)
     }
@@ -84,7 +130,7 @@ export function resolveWardrobe({ crew, hat, clothes, accessory, minis } = {}) {
 }
 
 /**
- * Resolve an idle antic index by id or name. Default is 'coffee' (index 8) blended with standing/blinking.
+ * Resolve an idle antic index by id or name.
  */
 export function resolveIdleIndex(idleSpec) {
   if (idleSpec === undefined || idleSpec === null || idleSpec === 'default') return null
@@ -97,9 +143,109 @@ export function resolveIdleIndex(idleSpec) {
   return idx
 }
 
-function rasterizeParts(rgba, sheetWidth, sheetHeight, offsetX, offsetY, cellW, cellH, parts, scale) {
-  for (const [x, y, w, h, color] of parts) {
-    const [r, g, b, a] = parseHexColor(color)
+const FX_REMAPS = {
+  'blue-team': {
+    '#7f958a': '#284c78', // laptop casing -> SOC navy steel
+    '#c9d6ce': '#7cb7f0', // laptop keyboard / pale trim -> electric sky blue
+    '#9aa8a0': '#4674ab', // secondary screen lines -> steel cyan
+    '#5fd38a': '#38bdf8', // terminal prompt -> SOC cyan
+    '#c8323c': '#38bdf8', // headphone earcups -> SOC cyan LEDs
+    '#8fd0b1': '#60a5fa', // beanie/mint accent -> blue
+    '#2f8560': '#1d4ed8', // green accent -> cobalt
+  },
+  'red-team': {
+    '#7f958a': '#6b1d30', // laptop casing -> crimson carbon
+    '#c9d6ce': '#d96b85', // laptop keyboard -> rose steel
+    '#9aa8a0': '#8f3048', // secondary trim -> muted crimson
+    '#5fd38a': '#ff4d6d', // terminal prompt -> offensive scarlet
+    '#8763c4': '#881337', // hoodie primary -> tactical crimson
+    '#6a48a3': '#4c0b1e', // hoodie shadow -> deep burgundy
+    '#8fd0b1': '#e11d48', // beanie -> crimson
+    '#2f8560': '#9f1239', // beanie trim -> dark red
+  },
+  hacked: {
+    '#d97757': '#22d466', // Clawd body -> matrix phosphor green
+    '#bf5f3e': '#149646', // Clawd hands/shade -> deep phosphor green
+    '#7f958a': '#134523', // laptop casing -> dark CRT bezel
+    '#c9d6ce': '#2ee66b', // keyboard -> neon phosphor
+    '#9aa8a0': '#1c6b35', // monitor accent -> matrix green
+    '#0c0c0c': '#020904', // screen -> deep CRT black
+    '#5fd38a': '#00ff66', // terminal prompt -> bright neon green
+    '#f2bd4b': '#4ade80', // gold -> phosphor green
+    '#6aabf1': '#00ff9d', // blue -> cyber mint
+    '#c8323c': '#00ff66', // headphone earcups -> glowing green LEDs
+    '#8763c4': '#0f3d1e', // hoodie -> dark terminal hoodie
+    '#6a48a3': '#092412', // hoodie shadow -> black-green
+    '#8fd0b1': '#00ff66', // beanie -> neon phosphor
+    '#2f8560': '#15803d', // beanie brim -> matrix green
+  },
+}
+
+function remapColor(color, fx) {
+  if (!fx || fx === 'none') return color
+  const table = FX_REMAPS[fx]
+  if (!table) {
+    throw new Error(`Unknown sprite FX "${fx}". Available: ${SPRITE_FX.join(', ')}`)
+  }
+  return table[color.toLowerCase()] ?? color
+}
+
+/**
+ * Apply subtle 2-frame horizontal pixel-glitch slice displacement + chromatic fringe for the `hacked` theme.
+ */
+function applyHackedGlitch(rgba, sheetWidth, offsetX, offsetY, cellW, cellH, frameCol, scale) {
+  if (frameCol !== 5 && frameCol !== 13) return
+  const bands =
+    frameCol === 5
+      ? [
+          { y0: 12 * scale, y1: 18 * scale, shift: 3 * scale, tint: [0, 255, 220] },
+          { y0: 29 * scale, y1: 34 * scale, shift: -2 * scale, tint: [255, 48, 168] },
+        ]
+      : [
+          { y0: 18 * scale, y1: 24 * scale, shift: -3 * scale, tint: [0, 255, 220] },
+          { y0: 36 * scale, y1: 41 * scale, shift: 2 * scale, tint: [0, 255, 102] },
+        ]
+
+  for (const { y0, y1, shift, tint } of bands) {
+    for (let py = Math.max(0, y0); py < Math.min(cellH, y1); py++) {
+      const sy = offsetY + py
+      const rowCopy = new Uint8Array(cellW * 4)
+      const base = (sy * sheetWidth + offsetX) * 4
+      rowCopy.set(rgba.subarray(base, base + cellW * 4))
+      // Clear target row
+      rgba.fill(0, base, base + cellW * 4)
+      for (let px = 0; px < cellW; px++) {
+        const srcX = px - shift
+        if (srcX >= 0 && srcX < cellW) {
+          const s = srcX * 4
+          if (rowCopy[s + 3] > 0) {
+            const d = base + px * 4
+            rgba[d] = rowCopy[s]
+            rgba[d + 1] = rowCopy[s + 1]
+            rgba[d + 2] = rowCopy[s + 2]
+            rgba[d + 3] = rowCopy[s + 3]
+            // Add a crisp 1px chromatic ghost pixel on leading edge
+            const edgeX = px + (shift > 0 ? 1 : -1)
+            if (edgeX >= 0 && edgeX < cellW) {
+              const eSrc = (edgeX - shift) * 4
+              if (eSrc < 0 || eSrc >= cellW * 4 || rowCopy[eSrc + 3] === 0) {
+                const ed = base + edgeX * 4
+                rgba[ed] = tint[0]
+                rgba[ed + 1] = tint[1]
+                rgba[ed + 2] = tint[2]
+                rgba[ed + 3] = 220
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+function rasterizeParts(rgba, sheetWidth, sheetHeight, offsetX, offsetY, cellW, cellH, parts, scale, fx) {
+  for (const [x, y, w, h, rawColor] of parts) {
+    const [r, g, b, a] = parseHexColor(remapColor(rawColor, fx))
     const x0 = Math.max(0, Math.round(x * scale))
     const y0 = Math.max(0, Math.round(y * scale))
     const x1 = Math.min(cellW, Math.round((x + w) * scale))
@@ -140,23 +286,20 @@ function sampleSceneParts(sceneId, f, cols, { computer, outfit, idleIndex }) {
 
   switch (sceneId) {
     case 'idle': {
-      // If user explicitly chose 'none'/'stand', render calm standing + periodic blink.
       if (idleIndex === -1) {
         const blink = f === 7 || f === 15
         return frame('idle', f * 2, computer, undefined, crewNone, 0, undefined, blink, betweenBase)
       }
-      // If user explicitly chose a specific idle antic from IDLES, play it smoothly across all 16 frames.
       if (idleIndex !== null && idleIndex >= 0) {
         const chosen = IDLES[idleIndex]
         const t = Math.floor(frac * chosen.lasts)
         return frame('idle', t, computer, undefined, crewNone, 0, { which: idleIndex, t, into: 1, free: 0 }, false, betweenBase)
       }
-      // Default idle: stands on the message box, blinks naturally, and looks around gently.
       if (f < 6) {
         const blink = f === 3
         return frame('idle', f * 2, computer, undefined, crewNone, 0, undefined, blink, betweenBase)
       }
-      const lookIdle = IDLES[0] // "Looks around" (lasts: 36)
+      const lookIdle = IDLES[0]
       const localT = Math.floor(((f - 6) / (cols - 6)) * lookIdle.lasts)
       return frame('idle', localT, computer, undefined, crewNone, 0, { which: 0, t: localT, into: 1, free: 0 }, false, betweenBase)
     }
@@ -205,7 +348,6 @@ function sampleSceneParts(sceneId, f, cols, { computer, outfit, idleIndex }) {
 
     case 'team': {
       const t = 4 + f * 3
-      // Show team progress bars on his screen (helpers themselves are rendered in the separate minis sheet).
       const mockHelpers = [
         { id: 1, age: 40 + f * 2, place: 0, isHidden: true },
         { id: 2, age: 25 + f * 2, place: 1, isHidden: true },
@@ -252,7 +394,6 @@ function sampleSceneParts(sceneId, f, cols, { computer, outfit, idleIndex }) {
     }
 
     case 'done': {
-      // Hops twice (lasts 13), then smiles happily for the rest of the loop
       if (f < 13) {
         return frame('done', f, computer, undefined, crewNone, 0, undefined, false, {
           ...betweenBase,
@@ -261,12 +402,11 @@ function sampleSceneParts(sceneId, f, cols, { computer, outfit, idleIndex }) {
       }
       return frame('done', f - 13, computer, undefined, crewNone, 0, undefined, false, {
         ...betweenBase,
-        cheer: 99, // happy smile
+        cheer: 99,
       })
     }
 
     case 'sleep': {
-      // Continuous Zzzs floating up in nightcap (period 60 in scenes.ts)
       const t = 60 + Math.floor(frac * 60)
       return frame('sleep', t, computer, undefined, crewNone, 0, undefined, false, {
         ...betweenBase,
@@ -294,6 +434,7 @@ function sampleSceneParts(sceneId, f, cols, { computer, outfit, idleIndex }) {
 export function renderMainSpriteSheet(options = {}) {
   const computer = Number.isInteger(options.computer) ? Math.max(0, Math.min(COMPUTERS - 1, options.computer)) : 0
   const scale = options.scale === 1 ? 1 : 2
+  const fx = options.fx ?? 'none'
   const everyone = options.everyone ?? resolveWardrobe(options)
   const idleIndex = resolveIdleIndex(options.idle)
 
@@ -311,7 +452,10 @@ export function renderMainSpriteSheet(options = {}) {
         outfit: everyone.him,
         idleIndex,
       })
-      rasterizeParts(rgba, sheetW, sheetH, col * frameW, row * frameH, frameW, frameH, parts, scale)
+      rasterizeParts(rgba, sheetW, sheetH, col * frameW, row * frameH, frameW, frameH, parts, scale, fx)
+      if (fx === 'hacked') {
+        applyHackedGlitch(rgba, sheetW, col * frameW, row * frameH, frameW, frameH, col, scale)
+      }
     }
   }
 
@@ -324,15 +468,16 @@ export function renderMainSpriteSheet(options = {}) {
     cols: FRAME_COLS,
     rows: SCENE_ROWS.length,
     scale,
+    fx,
   }
 }
 
 /**
  * Render the Helper Minis sprite sheet (rows 0..MAX_MINIS-1 = 1..3 minis standing to Clawd's left).
- * Each cell is (MAX_MINIS * HELPER_WIDTH) x HEIGHT, right-aligned so minis pack directly against Clawd.
  */
 export function renderMinisSpriteSheet(options = {}) {
   const scale = options.scale === 1 ? 1 : 2
+  const fx = options.fx ?? 'none'
   const everyone = options.everyone ?? resolveWardrobe(options)
   const unitW = MAX_MINIS * HELPER_WIDTH
   const frameW = unitW * scale
@@ -355,7 +500,6 @@ export function renderMinisSpriteSheet(options = {}) {
           isBlinking: (col + i * 5) % 16 === 11,
         })
       }
-      // Render Clawd + helpers in a MAX_MINIS-room canvas, then keep ONLY the helper region [0, unitW).
       const allParts = frame(
         'idle',
         col * 2,
@@ -370,7 +514,7 @@ export function renderMinisSpriteSheet(options = {}) {
       const helperParts = allParts
         .filter(([x]) => x < unitW)
         .map(([x, y, w, h, color]) => [x, y, Math.min(w, unitW - x), h, color])
-      rasterizeParts(rgba, sheetW, sheetH, col * frameW, row * frameH, frameW, frameH, helperParts, scale)
+      rasterizeParts(rgba, sheetW, sheetH, col * frameW, row * frameH, frameW, frameH, helperParts, scale, fx)
     }
   }
 
@@ -383,5 +527,6 @@ export function renderMinisSpriteSheet(options = {}) {
     cols: FRAME_COLS,
     rows: MAX_MINIS,
     scale,
+    fx,
   }
 }

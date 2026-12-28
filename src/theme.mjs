@@ -1,4 +1,4 @@
-import { loadBaseTheme } from './palettes.mjs'
+import { THEME_PRESETS, loadBaseTheme } from './palettes.mjs'
 import { FRAME_COLS, MAX_MINIS, SCENE_ROWS, SCENE_ROW_INDEX, renderMainSpriteSheet, renderMinisSpriteSheet, resolveWardrobe } from './sprites.mjs'
 import { HEIGHT, HELPER_WIDTH, WIDTH } from './vendor-engine.mjs'
 
@@ -24,13 +24,13 @@ export function buildBusyClawdCss({
   size = 100,
   position = 'right',
   showMinis = true,
+  fx = 'none',
   liveOverride = null,
 }) {
   const scaleFactor = Math.max(50, Math.min(200, Number(size) || 100)) / 100
-  // Match Claude Desktop's proportion: at 100% size, 128px x 64px (exact 2:1 ratio of 96x48).
-  const clawdW = Math.round((WIDTH * 4) / 3 * scaleFactor)
-  const clawdH = Math.round((HEIGHT * 4) / 3 * scaleFactor)
-  const minisW = Math.round((MAX_MINIS * HELPER_WIDTH * 4) / 3 * scaleFactor)
+  const clawdW = Math.round(((WIDTH * 4) / 3) * scaleFactor)
+  const clawdH = Math.round(((HEIGHT * 4) / 3) * scaleFactor)
+  const minisW = Math.round(((MAX_MINIS * HELPER_WIDTH * 4) / 3) * scaleFactor)
 
   const mainDataUri = `data:image/png;base64,${mainSheet.png.toString('base64')}`
   const minisDataUri = `data:image/png;base64,${minisSheet.png.toString('base64')}`
@@ -49,32 +49,48 @@ export function buildBusyClawdCss({
         ? `left:calc(50% - var(--t3bc-w) / 2 - var(--t3bc-mw));right:auto;`
         : `right:calc(14px + var(--t3bc-w));left:auto;`
 
+  const fxFilter =
+    fx === 'hacked'
+      ? 'filter:drop-shadow(0 0 5px rgba(0,255,102,.32));'
+      : fx === 'blue-team'
+        ? 'filter:drop-shadow(0 0 4px rgba(56,189,248,.22));'
+        : fx === 'red-team'
+          ? 'filter:drop-shadow(0 0 4px rgba(244,63,94,.24));'
+          : ''
+
+  const mainAnim =
+    fx === 'hacked'
+      ? `t3bc-step var(--t3bc-dur) steps(${FRAME_COLS},end) infinite,t3bc-glitch 5.5s steps(1,end) infinite`
+      : `t3bc-step var(--t3bc-dur) steps(${FRAME_COLS},end) infinite`
+
   const lines = [
     `/* t3-busy-clawd: pixel-art Clawd perched on T3 Code's message box (from samyin999/busy-clawd, MIT) */`,
     `:root{--t3bc-w:${clawdW}px;--t3bc-h:${clawdH}px;--t3bc-mw:${minisW}px;--t3bc-cols:${FRAME_COLS};--t3bc-rows:${SCENE_ROWS.length};--t3bc-mrows:${MAX_MINIS};--t3bc-row:0;--t3bc-dur:3200ms;--t3bc-mrow:0;--t3bc-minis:0}`,
     `@keyframes t3bc-step{from{background-position-x:0}to{background-position-x:calc(var(--t3bc-w) * var(--t3bc-cols) * -1)}}`,
     `@keyframes t3bc-mstep{from{background-position-x:0}to{background-position-x:calc(var(--t3bc-mw) * var(--t3bc-cols) * -1)}}`,
+    ...(fx === 'hacked'
+      ? [
+          `@keyframes t3bc-glitch{0%,93%,100%{transform:translate3d(0,0,0);filter:drop-shadow(0 0 5px rgba(0,255,102,.32))}94%{transform:translate3d(-2px,0,0);filter:drop-shadow(-2px 0 0 rgba(0,255,220,.75)) drop-shadow(2px 0 0 rgba(255,0,153,.7))}96%{transform:translate3d(2px,0,0);filter:drop-shadow(2px 0 0 rgba(0,255,102,.85))}98%{transform:translate3d(-1px,0,0);filter:drop-shadow(0 0 7px rgba(0,255,102,.48))}}`,
+        ]
+      : []),
     /* Ensure composer host and immediate wrapper never clip Clawd standing on top edge */
     `[data-slot="composer-host"],${ANCHOR},[data-chat-composer-form="true"]{overflow:visible!important}`,
     `${ANCHOR}{position:relative!important}`,
     /* Main Clawd sprite perched flush on top of the composer card */
-    `${ANCHOR}::before{content:"";position:absolute;bottom:100%;${posRule}width:var(--t3bc-w);height:var(--t3bc-h);pointer-events:none;z-index:30;image-rendering:pixelated;image-rendering:crisp-edges;background-image:url("${mainDataUri}");background-repeat:no-repeat;background-size:calc(var(--t3bc-w) * var(--t3bc-cols)) calc(var(--t3bc-h) * var(--t3bc-rows));background-position-y:calc(var(--t3bc-h) * var(--t3bc-row) * -1);animation:t3bc-step var(--t3bc-dur) steps(${FRAME_COLS},end) infinite;will-change:background-position}`,
+    `${ANCHOR}::before{content:"";position:absolute;bottom:100%;${posRule}width:var(--t3bc-w);height:var(--t3bc-h);pointer-events:none;z-index:30;image-rendering:pixelated;image-rendering:crisp-edges;background-image:url("${mainDataUri}");background-repeat:no-repeat;background-size:calc(var(--t3bc-w) * var(--t3bc-cols)) calc(var(--t3bc-h) * var(--t3bc-rows));background-position-y:calc(var(--t3bc-h) * var(--t3bc-row) * -1);${fxFilter}animation:${mainAnim};will-change:background-position}`,
   ]
 
   if (showMinis) {
     lines.push(
       /* Helper mini Clawds to Clawd's left, revealed when subagents are active */
-      `${ANCHOR}::after{content:"";position:absolute;bottom:100%;${minisPosRule}width:var(--t3bc-mw);height:var(--t3bc-h);pointer-events:none;z-index:29;image-rendering:pixelated;image-rendering:crisp-edges;background-image:url("${minisDataUri}");background-repeat:no-repeat;background-size:calc(var(--t3bc-mw) * var(--t3bc-cols)) calc(var(--t3bc-h) * var(--t3bc-mrows));background-position-y:calc(var(--t3bc-h) * var(--t3bc-mrow) * -1);animation:t3bc-mstep 2400ms steps(${FRAME_COLS},end) infinite;opacity:var(--t3bc-minis);transition:opacity 180ms ease-out;will-change:background-position,opacity}`,
+      `${ANCHOR}::after{content:"";position:absolute;bottom:100%;${minisPosRule}width:var(--t3bc-mw);height:var(--t3bc-h);pointer-events:none;z-index:29;image-rendering:pixelated;image-rendering:crisp-edges;background-image:url("${minisDataUri}");background-repeat:no-repeat;background-size:calc(var(--t3bc-mw) * var(--t3bc-cols)) calc(var(--t3bc-h) * var(--t3bc-mrows));background-position-y:calc(var(--t3bc-h) * var(--t3bc-mrow) * -1);${fxFilter}animation:t3bc-mstep 2400ms steps(${FRAME_COLS},end) infinite;opacity:var(--t3bc-minis);transition:opacity 180ms ease-out;will-change:background-position,opacity}`,
     )
   }
 
   /* ---- Live DOM State Reactivity (lowest to highest priority) ---- */
   const WORKING = `:has([data-timeline-row-kind="working"],[data-chat-composer-form] button[aria-label="Stop generation"],[data-chat-composer-form] button[aria-label="Stopping"])`
 
-  // 1. Generic active turn fallback -> Thinking
   lines.push(buildStateRule(WORKING, 'think', 2400))
-
-  // 2. Active turn where last timeline row is a streaming assistant message -> Replying
   lines.push(
     buildStateRule(
       `${WORKING}:has([data-timeline-row-kind="message"][data-message-role="assistant"]:last-child)`,
@@ -82,14 +98,9 @@ export function buildBusyClawdCss({
       2400,
     ),
   )
-
-  // 3. Explicit thinking indicator row -> Thinking
   lines.push(buildStateRule(':has([data-timeline-row-kind="thinking"])', 'think', 2400))
-
-  // 4. Proposed plan / blueprint while working
   lines.push(buildStateRule(`${WORKING}:has([data-timeline-row-kind="proposed-plan"])`, 'plan', 2600))
 
-  // 5. Live tool execution inside work-live or any active live-tool-shine row
   const LIVE_ROW = ':is([data-timeline-row-kind="work-live"],[data-timeline-row-kind="work"]:has(.live-tool-shine))'
   lines.push(
     buildStateRule(`${WORKING}:has(${LIVE_ROW} svg.lucide-brain)`, 'think', 2400),
@@ -101,7 +112,6 @@ export function buildBusyClawdCss({
     buildStateRule(`${WORKING}:has(${LIVE_ROW} svg.lucide-bot)`, 'team', 2400),
   )
 
-  // Also match latest showAll work row's data-v2-item-type while working (when live-tool-shine isn't shown)
   lines.push(
     buildStateRule(
       `${WORKING}:has([data-timeline-row-kind="work"]:last-of-type [data-v2-item-type="file_search"])`,
@@ -125,7 +135,6 @@ export function buildBusyClawdCss({
     ),
   )
 
-  // 6. Subagent helper minis (shown beside Clawd when subagents are active in this conversation!)
   if (showMinis) {
     lines.push(
       `${PANES}${WORKING}:has([data-v2-item-type="subagent"],[data-subagent-panel-row],[data-timeline-row-kind="work-live"] svg.lucide-bot) ${ANCHOR}::after{--t3bc-minis:1;--t3bc-mrow:0}`,
@@ -134,7 +143,6 @@ export function buildBusyClawdCss({
     )
   }
 
-  // 7. Context compaction
   lines.push(
     buildStateRule(
       `${WORKING}:has([data-timeline-row-kind="context-compaction"]:last-child,[data-timeline-row-kind="working"] .live-tool-shine)`,
@@ -143,7 +151,6 @@ export function buildBusyClawdCss({
     ),
   )
 
-  // 8. Waiting for approval / user input / secret card -> Shielded
   lines.push(
     buildStateRule(
       ':has([data-pending-user-input-options],[data-composer-banner-stack] [data-v2-item-type="approval_request"],[data-composer-banner-stack] [data-v2-item-type="user_input_request"],[data-v2-item-type="approval_request"] button:not(:disabled))',
@@ -152,7 +159,6 @@ export function buildBusyClawdCss({
     ),
   )
 
-  // 9. Error / tool failure while live -> Stuck
   lines.push(
     buildStateRule(
       `${WORKING}:has([data-timeline-row-kind="work-live"] svg.lucide-circle-alert,[data-timeline-row-kind="work"]:last-of-type [data-v2-item-type="error"])`,
@@ -161,12 +167,10 @@ export function buildBusyClawdCss({
     ),
   )
 
-  // 10. Respect OS prefers-reduced-motion accessibility preference
   lines.push(
     `@media (prefers-reduced-motion:reduce){${ANCHOR}::before,${ANCHOR}::after{animation:none!important}}`,
   )
 
-  // 11. Optional live-daemon override block (empty in standalone mode)
   lines.push(formatLiveOverrideBlock(liveOverride))
 
   return lines.join('\n')
@@ -212,22 +216,26 @@ export function patchThemeLiveOverride(themeObj, liveOverride) {
  * Build a complete T3 Code theme JSON object ready for `t3 theme set` or drag-and-drop import.
  */
 export function buildTheme(options = {}) {
-  const {
-    name = 'Busy Clawd',
-    base = 't3-code',
-    computer = 0,
-    size = 100,
-    position = 'right',
-    scale,
-    showMinis = true,
-    idle = 'default',
-    crew,
-    hat,
-    clothes,
-    accessory,
-    minis,
-    liveOverride = null,
-  } = options
+  let presetDefaults = {}
+  if (options.preset) {
+    const found = THEME_PRESETS[options.preset]
+    if (!found) {
+      throw new Error(`Unknown preset "${options.preset}". Available: ${Object.keys(THEME_PRESETS).join(', ')}`)
+    }
+    presetDefaults = found
+  }
+
+  const name = options.name ?? presetDefaults.name ?? 'Busy Clawd'
+  const base = options.base ?? presetDefaults.base ?? 't3-code'
+  const computer = options.computer ?? presetDefaults.computer ?? 0
+  const size = options.size ?? 100
+  const position = options.position ?? 'right'
+  const scale = options.scale
+  const showMinis = options.showMinis ?? true
+  const idle = options.idle ?? presetDefaults.idle ?? 'default'
+  const fx = options.fx ?? presetDefaults.fx ?? (base === 'blue-team' || base === 'red-team' || base === 'hacked' ? base : 'none')
+  const crew = options.crew ?? presetDefaults.crew
+  const { hat, clothes, accessory, minis, liveOverride = null } = options
 
   const baseTheme = loadBaseTheme(base)
   const everyone = resolveWardrobe({ crew, hat, clothes, accessory, minis })
@@ -239,14 +247,15 @@ export function buildTheme(options = {}) {
   let usedScale = tryScales[0]
 
   for (const candidateScale of tryScales) {
-    mainSheet = renderMainSpriteSheet({ computer, everyone, scale: candidateScale, idle })
-    minisSheet = renderMinisSpriteSheet({ everyone, scale: candidateScale })
+    mainSheet = renderMainSpriteSheet({ computer, everyone, scale: candidateScale, idle, fx })
+    minisSheet = renderMinisSpriteSheet({ everyone, scale: candidateScale, fx })
     const clawdCss = buildBusyClawdCss({
       mainSheet,
       minisSheet,
       size,
       position,
       showMinis,
+      fx,
       liveOverride,
     })
     mergedCss = baseTheme.css ? `${baseTheme.css}\n${clawdCss}` : clawdCss
@@ -280,6 +289,7 @@ export function buildTheme(options = {}) {
       minisPngBytes: minisSheet.png.length,
       jsonBytes: Buffer.byteLength(JSON.stringify(theme)),
       scale: usedScale,
+      fx,
     },
     mainSheet,
     minisSheet,

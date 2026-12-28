@@ -132,3 +132,34 @@ test('watch classifiers map T3 Code items and tool names to expected Busy Clawd 
     'web',
   )
 })
+
+test('cyber theme presets (blue-team, red-team, hacked) build valid themes within T3 Code limits', () => {
+  for (const preset of ['blue-team', 'red-team', 'hacked']) {
+    const { theme, stats, mainSheet } = buildTheme({ preset })
+    assert.equal(theme.version, 1)
+    assert.ok(theme.name.length > 0 && theme.name.length <= 48)
+    assert.equal(theme.appearance, 'dark')
+    assert.ok(theme.colors && Object.keys(theme.colors).length >= 50)
+    assert.ok(theme.variants?.light && Object.keys(theme.variants.light).length >= 50)
+    assert.ok(theme.css.length <= T3_THEME_CSS_MAX_CHARS, `${preset} CSS too large: ${theme.css.length}`)
+    assert.equal(stats.fx, preset)
+    assert.equal(FORBIDDEN_IMAGE_SET.test(theme.css), false)
+    assert.equal(FORBIDDEN_REMOTE_URL.test(theme.css), false)
+    assert.equal(FORBIDDEN_IMPORT.test(theme.css), false)
+    assert.ok(mainSheet.png.length > 5000)
+  }
+
+  // Verify hacked glitch CSS keyframes are included only for hacked fx
+  const hackedTheme = buildTheme({ preset: 'hacked' }).theme
+  const blueTheme = buildTheme({ preset: 'blue-team' }).theme
+  assert.ok(hackedTheme.css.includes('@keyframes t3bc-glitch'))
+  assert.equal(blueTheme.css.includes('@keyframes t3bc-glitch'), false)
+})
+
+test('custom cyber crews resolve cleanly', () => {
+  for (const crew of ['blueTeam', 'redTeam', 'hacked']) {
+    const w = resolveWardrobe({ crew })
+    assert.ok(w.him.hat && w.him.clothes && w.him.accessory)
+    assert.equal(w.minis.length, 5)
+  }
+})

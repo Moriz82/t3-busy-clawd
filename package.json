@@ -25,9 +25,10 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node bin/t3-busy-clawd.mjs build --out themes/t3-busy-clawd.json",
+    "build": "node bin/t3-busy-clawd.mjs build --preset all --out themes",
     "preview": "node bin/t3-busy-clawd.mjs preview --out docs/preview.html",
     "install-theme": "node bin/t3-busy-clawd.mjs install",
+    "install-all": "node bin/t3-busy-clawd.mjs install --preset all",
     "watch": "node bin/t3-busy-clawd.mjs watch",
     "test": "node --test test/*.test.mjs",
     "bundle-engine": "bun build vendor/busy-clawd/entry.ts --target=node --format=esm --outfile=src/vendor-engine.mjs"

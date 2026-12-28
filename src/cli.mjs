@@ -2,43 +2,46 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { BUILTIN_BASES } from './palettes.mjs'
+import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
 import { renderPreviewHtml } from './preview.mjs'
-import { SCENE_ROWS } from './sprites.mjs'
+import { ALL_CREWS, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
 import { buildTheme } from './theme.mjs'
-import { CREWS, COMPUTERS, IDLES, THERE_IS, WARDROBE, computerAt } from './vendor-engine.mjs'
+import { COMPUTERS, IDLES, THERE_IS, WARDROBE, computerAt } from './vendor-engine.mjs'
 import { resolveT3Binary, resolveT3UserdataDir, runWatcher } from './watch.mjs'
 
-const HELP = `t3-busy-clawd — Busy Clawd for T3 Code (native theme + wardrobe builder + optional live watcher)
+const HELP = `t3-busy-clawd — Busy Clawd for T3 Code (native themes + wardrobe builder + optional live watcher)
 
 USAGE
   t3-busy-clawd <command> [options]
 
 COMMANDS
-  install     Build and install t3-busy-clawd as an active T3 Code theme
+  install     Build and install t3-busy-clawd (or a cyber preset / all presets) into T3 Code
   build       Generate a standalone T3 Code theme JSON file
-  wardrobe    List all available hats, clothes, accessories, crews, idles, and computers
+  wardrobe    List all available presets, crews, hats, clothes, accessories, idles, and FX
   preview     Generate a self-contained HTML preview page
   watch       Run optional live companion watcher (reads local statev2.sqlite for exact tool,
               subagent count, turn-complete celebration, idle sleep, and usage-limit sleep)
   uninstall   Revert T3 Code to the stock theme and remove the installed theme file
 
 THEME & WARDROBE OPTIONS (install, build, preview)
-  --id <theme-id>         Theme id in T3 Code (default: t3-busy-clawd)
-  --name <label>          Display name in T3 Code Settings (default: "Busy Clawd")
-  --base <theme|file>     Base palette/theme: ${Object.keys(BUILTIN_BASES).join(', ')}, or path to a theme JSON (default: t3-code)
-  --crew <name>           Dress Clawd and his minis with a crew preset (e.g. wizards, pirates, court)
-  --hat <name>            Hat override for Clawd (e.g. crown, santa, wizard, chef, none)
-  --clothes <name>        Clothes override for Clawd (e.g. suit, hoodie, tuxedo, cape, none)
-  --accessory <name>      Accessory override for Clawd (e.g. shades, monocleGlass, scarf, none)
+  --preset <name>         Full preset: ${Object.keys(THEME_PRESETS).join(', ')}, or "all" (install/build)
+  --id <theme-id>         Theme id in T3 Code (default: preset id or t3-busy-clawd)
+  --name <label>          Display name in T3 Code Settings (default: preset name or "Busy Clawd")
+  --base <theme|file>     Base palette/theme: ${Object.keys(BUILTIN_BASES).join(', ')}, or path to a theme JSON
+  --crew <name>           Dress Clawd and his minis with a crew preset (e.g. blueTeam, redTeam, hacked, wizards)
+  --hat <name>            Hat override for Clawd (e.g. crown, santa, wizard, headphones, beanie, none)
+  --clothes <name>        Clothes override for Clawd (e.g. suit, navySuit, burgundySuit, hoodie, skeleton, none)
+  --accessory <name>      Accessory override for Clawd (e.g. shades, mask, badge, glasses, none)
+  --fx <name>             Sprite color/glitch FX: ${SPRITE_FX.join(', ')}
   --idle <name>           Idle animation antic (default: default; or stand, coffee, wave, moonwalk, ...)
   --computer <0-4>        Computer style: 0=Laptop, 1=Giant, 2=Big, 3=Small, 4=Behind laptop (default: 0)
   --size <50-200>         Clawd display scale percent (default: 100)
   --position <side>       right | left | center above the composer (default: right)
   --scale <1|2>           Sprite raster precision: 2=half-pixel sharp (default), 1=compact
   --no-minis              Hide helper mini Clawds
-  --out <path>            Output file path (build / preview)
+  --out <path>            Output file or directory path (build / preview)
   --base-dir <path>       Explicit T3 Code data dir (equivalent to T3CODE_HOME)
+  --no-activate           Publish theme file into T3 Code without switching active theme
 
 WATCH OPTIONS
   --interval <ms>         Poll interval in ms (default: 450)
@@ -48,15 +51,19 @@ WATCH OPTIONS
 
 EXAMPLES
   t3-busy-clawd install
+  t3-busy-clawd install --preset blue-team
+  t3-busy-clawd install --preset red-team
+  t3-busy-clawd install --preset hacked
+  t3-busy-clawd install --preset all
   t3-busy-clawd install --crew wizards --size 110
-  t3-busy-clawd install --hat crown --clothes tuxedo --accessory monocleGlass --base grove
   t3-busy-clawd build --base ./t3-clawd.json --out ./t3-clawd-with-busy-clawd.json
-  t3-busy-clawd watch
+  t3-busy-clawd watch --id red-team
 `
 
 function parseArgs(argv) {
   const args = []
   const opts = {}
+  const boolFlags = new Set(['help', 'no-minis', 'no-usage', 'quiet', 'json', 'no-activate'])
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]
     if (!token.startsWith('--')) {
@@ -69,7 +76,7 @@ function parseArgs(argv) {
       opts[token.slice(2, eq)] = token.slice(eq + 1)
     } else {
       const key = token.slice(2)
-      if (key === 'help' || key === 'no-minis' || key === 'no-usage' || key === 'quiet' || key === 'json') {
+      if (boolFlags.has(key)) {
         opts[key] = true
       } else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
         opts[key] = argv[++i]
@@ -81,21 +88,51 @@ function parseArgs(argv) {
   return { command: args[0], rest: args.slice(1), opts }
 }
 
-function buildOptionsFromCli(opts) {
+function buildOptionsFromCli(opts, presetOverride) {
+  const presetName = presetOverride ?? opts.preset
+  const presetObj = presetName ? THEME_PRESETS[presetName] : undefined
   return {
-    name: opts.name ?? (opts.crew ? `Busy Clawd (${opts.crew})` : 'Busy Clawd'),
-    base: opts.base ?? 't3-code',
-    computer: opts.computer !== undefined ? Number(opts.computer) : 0,
+    ...(presetName ? { preset: presetName } : {}),
+    name: opts.name ?? presetObj?.name ?? (opts.crew ? `Busy Clawd (${opts.crew})` : 'Busy Clawd'),
+    ...(opts.base !== undefined ? { base: opts.base } : {}),
+    ...(opts.computer !== undefined ? { computer: Number(opts.computer) } : {}),
     size: opts.size !== undefined ? Number(opts.size) : 100,
     position: opts.position ?? 'right',
     scale: opts.scale !== undefined ? Number(opts.scale) : undefined,
     showMinis: !opts['no-minis'],
-    idle: opts.idle ?? 'default',
-    crew: opts.crew,
-    hat: opts.hat,
-    clothes: opts.clothes,
-    accessory: opts.accessory,
+    ...(opts.idle !== undefined ? { idle: opts.idle } : {}),
+    ...(opts.fx !== undefined ? { fx: opts.fx } : {}),
+    ...(opts.crew !== undefined ? { crew: opts.crew } : {}),
+    ...(opts.hat !== undefined ? { hat: opts.hat } : {}),
+    ...(opts.clothes !== undefined ? { clothes: opts.clothes } : {}),
+    ...(opts.accessory !== undefined ? { accessory: opts.accessory } : {}),
   }
+}
+
+function publishOneTheme({ themeId, theme, stats, baseDir, activate = true }) {
+  const userdataDir = resolveT3UserdataDir(baseDir)
+  const themesDir = join(userdataDir, 'themes')
+  mkdirSync(themesDir, { recursive: true })
+  const destPath = join(themesDir, `${themeId}.json`)
+
+  const t3Bin = activate ? resolveT3Binary() : null
+  if (t3Bin) {
+    const staging = join(tmpdir(), `${themeId}-${process.pid}.json`)
+    writeFileSync(staging, JSON.stringify(theme, null, 2) + '\n', 'utf8')
+    try {
+      const cliArgs = ['theme', 'set']
+      if (baseDir) cliArgs.push('--base-dir', baseDir)
+      cliArgs.push('--id', themeId, staging)
+      execFileSync(t3Bin, cliArgs, { stdio: 'inherit' })
+    } finally {
+      if (existsSync(staging)) unlinkSync(staging)
+    }
+  } else {
+    writeFileSync(destPath, JSON.stringify(theme, null, 2) + '\n', 'utf8')
+  }
+  console.log(
+    `Published "${theme.name}" as "${themeId}" (scale=${stats.scale}x, fx=${stats.fx}, css=${stats.cssLength}/${stats.cssLimit} chars).`,
+  )
 }
 
 function printWardrobe(asJson) {
@@ -104,12 +141,14 @@ function printWardrobe(asJson) {
     name: computerAt(i).name,
   }))
   const data = {
-    crews: Object.entries(CREWS).map(([id, c]) => ({ id, name: c.name, him: c.him })),
+    presets: Object.entries(THEME_PRESETS).map(([id, p]) => ({ id, themeId: p.id, name: p.name, base: p.base, crew: p.crew ?? null, fx: p.fx })),
+    crews: Object.entries(ALL_CREWS).map(([id, c]) => ({ id, name: c.name, him: c.him })),
     hats: THERE_IS.hat.map(id => ({ id, name: WARDROBE.hat[id].name })),
     clothes: THERE_IS.clothes.map(id => ({ id, name: WARDROBE.clothes[id].name })),
     accessories: THERE_IS.accessory.map(id => ({ id, name: WARDROBE.accessory[id].name })),
     idles: IDLES.map(item => ({ id: item.id, name: item.name })),
     computers,
+    fx: SPRITE_FX,
     scenes: SCENE_ROWS.map(s => ({ id: s.id, label: s.label })),
     bases: Object.keys(BUILTIN_BASES),
   }
@@ -117,7 +156,9 @@ function printWardrobe(asJson) {
     console.log(JSON.stringify(data, null, 2))
     return
   }
-  console.log(`Crews (${data.crews.length}):`)
+  console.log(`Theme Presets (${data.presets.length}):`)
+  console.log('  ' + data.presets.map(p => `${p.id} ("${p.name}")`).join(', '))
+  console.log(`\nCrews (${data.crews.length}):`)
   console.log('  ' + data.crews.map(c => `${c.id} (${c.name})`).join(', '))
   console.log(`\nHats (${data.hats.length}):`)
   console.log('  ' + data.hats.map(x => x.id).join(', '))
@@ -127,6 +168,8 @@ function printWardrobe(asJson) {
   console.log('  ' + data.accessories.map(x => x.id).join(', '))
   console.log(`\nIdles (${data.idles.length}):`)
   console.log('  ' + data.idles.map(x => x.id).join(', '))
+  console.log(`\nSprite FX (${data.fx.length}):`)
+  console.log('  ' + data.fx.join(', '))
   console.log(`\nComputers (${data.computers.length}):`)
   console.log('  ' + data.computers.map(x => `${x.id}=${x.name}`).join(', '))
   console.log(`\nBase Themes:`)
@@ -146,12 +189,27 @@ export async function runCli(argv = process.argv.slice(2)) {
   }
 
   if (command === 'build') {
-    const outPath = resolve(opts.out ?? 't3-busy-clawd.json')
+    if (opts.preset === 'all') {
+      const outDir = resolve(opts.out ?? 'themes')
+      mkdirSync(outDir, { recursive: true })
+      for (const [key, preset] of Object.entries(THEME_PRESETS)) {
+        const { theme, stats } = buildTheme(buildOptionsFromCli(opts, key))
+        const outPath = join(outDir, `${preset.id}.json`)
+        writeFileSync(outPath, JSON.stringify(theme, null, 2) + '\n', 'utf8')
+        console.log(
+          `Built ${outPath} (scale=${stats.scale}x, fx=${stats.fx}, css=${stats.cssLength}/${stats.cssLimit} chars)`,
+        )
+      }
+      return
+    }
+    const presetObj = opts.preset ? THEME_PRESETS[opts.preset] : undefined
+    const defaultFile = `${opts.id ?? presetObj?.id ?? 't3-busy-clawd'}.json`
+    const outPath = resolve(opts.out ?? defaultFile)
     const { theme, stats } = buildTheme(buildOptionsFromCli(opts))
     mkdirSync(dirname(outPath), { recursive: true })
     writeFileSync(outPath, JSON.stringify(theme, null, 2) + '\n', 'utf8')
     console.log(
-      `Built ${outPath} (scale=${stats.scale}x, css=${stats.cssLength}/${stats.cssLimit} chars, sprites=${stats.mainPngBytes}+${stats.minisPngBytes} bytes)`,
+      `Built ${outPath} (scale=${stats.scale}x, fx=${stats.fx}, css=${stats.cssLength}/${stats.cssLimit} chars, sprites=${stats.mainPngBytes}+${stats.minisPngBytes} bytes)`,
     )
     return
   }
@@ -168,40 +226,41 @@ export async function runCli(argv = process.argv.slice(2)) {
     })
     mkdirSync(dirname(outPath), { recursive: true })
     writeFileSync(outPath, html, 'utf8')
-    console.log(`Wrote preview to ${outPath} (scale=${stats.scale}x, css=${stats.cssLength} chars)`)
+    console.log(`Wrote preview to ${outPath} (scale=${stats.scale}x, fx=${stats.fx}, css=${stats.cssLength} chars)`)
     return
   }
 
   if (command === 'install') {
-    const themeId = opts.id ?? 't3-busy-clawd'
+    if (opts.preset === 'all') {
+      for (const [key, preset] of Object.entries(THEME_PRESETS)) {
+        const { theme, stats } = buildTheme(buildOptionsFromCli(opts, key))
+        publishOneTheme({
+          themeId: preset.id,
+          theme,
+          stats,
+          baseDir: opts['base-dir'],
+          activate: false,
+        })
+      }
+      console.log(
+        `Installed all ${Object.keys(THEME_PRESETS).length} themes. Switch anytime in T3 Code -> Settings -> Appearance, or run "t3 theme set blue-team|red-team|hacked|t3-busy-clawd".`,
+      )
+      return
+    }
+
+    const presetObj = opts.preset ? THEME_PRESETS[opts.preset] : undefined
+    const themeId = opts.id ?? presetObj?.id ?? 't3-busy-clawd'
     if (!/^[a-z0-9][a-z0-9-]*$/.test(themeId)) {
       throw new Error(`Invalid --id "${themeId}". Use lowercase letters, digits, and hyphens.`)
     }
     const { theme, stats } = buildTheme(buildOptionsFromCli(opts))
-    const t3Bin = resolveT3Binary()
-    if (t3Bin) {
-      const staging = join(tmpdir(), `${themeId}-${process.pid}.json`)
-      writeFileSync(staging, JSON.stringify(theme, null, 2) + '\n', 'utf8')
-      try {
-        const cliArgs = ['theme', 'set']
-        if (opts['base-dir']) cliArgs.push('--base-dir', opts['base-dir'])
-        cliArgs.push('--id', themeId, staging)
-        execFileSync(t3Bin, cliArgs, { stdio: 'inherit' })
-      } finally {
-        if (existsSync(staging)) unlinkSync(staging)
-      }
-    } else {
-      const userdataDir = resolveT3UserdataDir(opts['base-dir'])
-      const themesDir = join(userdataDir, 'themes')
-      mkdirSync(themesDir, { recursive: true })
-      const destPath = join(themesDir, `${themeId}.json`)
-      writeFileSync(destPath, JSON.stringify(theme, null, 2) + '\n', 'utf8')
-      console.log(`Wrote theme file to ${destPath}`)
-      console.log(`Could not find the "t3" CLI in PATH. Open T3 Code -> Settings -> Appearance -> pick "${theme.name}".`)
-    }
-    console.log(
-      `Installed "${theme.name}" as "${themeId}" (scale=${stats.scale}x, css=${stats.cssLength}/${stats.cssLimit} chars).`,
-    )
+    publishOneTheme({
+      themeId,
+      theme,
+      stats,
+      baseDir: opts['base-dir'],
+      activate: !opts['no-activate'],
+    })
     return
   }
 
