@@ -1,30 +1,70 @@
-const hover = {
+export const hover = {
   group: 'Codex',
   arms: false,
   feet: true,
   eye: { wide: 4, tall: 4, inward: 3, smile: 2 },
 }
 
+/** The Codex models: the same drone in a color of its own, with one thing on its head. */
+const drone = ({ top, colors, ...rest }) => ({
+  ...hover,
+  ...rest,
+  group: 'Codex',
+  colors: { eyes: '#ffffff', ...colors },
+  art: [
+    ...top,
+    '..##__########__##..',
+    '.##._##vvvvvv##_.##.',
+    '.##._#vvvvvvvv#_.##.',
+    '##.._#vvvvvvvv#_..##',
+    '.##._##vvvvvv##_.##.',
+    '.##.__s######s__.##.',
+    '..ss___ssssss___ss..',
+    '....____hhhh____....',
+    '.........hh.........',
+  ],
+})
+
 export const codex = [
-  {
-    ...hover,
+  drone({
     id: 'codex',
     name: 'Codex',
     about: 'A mint green drone with two flying brackets.',
     colors: { body: '#20b597', hands: '#138e79', eyes: '#99ffdf', v: '#112b37', h: '#8af5cd', s: '#107766' },
-    art: [
-      '.......hhhhhh.......',
-      '..##__########__##..',
-      '.##._##vvvvvv##_.##.',
-      '.##._#vvvvvvvv#_.##.',
-      '##.._#vvvvvvvv#_..##',
-      '.##._##vvvvvv##_.##.',
-      '.##.__s######s__.##.',
-      '..ss___ssssss___ss..',
-      '....____hhhh____....',
-      '.........hh.........',
-    ],
-  },
+    top: ['.......hhhhhh.......'],
+  }),
+  drone({
+    id: 'astra',
+    name: 'Astra',
+    about: 'The drone in deep blue, under a golden star.',
+    colors: { body: '#5478ff', hands: '#425be2', eyes: '#ffe880', v: '#191748', h: '#9ccfff', s: '#343baa', a: '#ffd95a' },
+    top: ['.........aa.........', '........aaaa........', '......aaaaaaaa......', '........aaaa........', '.........aa.........', '.......hhhhhh.......'],
+  }),
+  drone({
+    id: 'sol',
+    name: 'Sol',
+    about: 'The drone in fiery orange, with a crest of flames.',
+    colors: { body: '#ff9b19', hands: '#ec581f', eyes: '#fff59b', v: '#511b30', h: '#ffdf52', s: '#d9481c', r: '#ec4720' },
+    top: ['.........rr.........', '......r..rr..r......', '......rr.rr.rr......', '......rrrrrrrr......', '.......hhhhhh.......'],
+  }),
+  drone({
+    id: 'terra',
+    name: 'Terra',
+    about: 'The drone in clay brown, with a green sprout.',
+    colors: { body: '#d27a43', hands: '#9c522e', eyes: '#deff91', v: '#183236', h: '#9ed94e', s: '#864328', l: '#469c47' },
+    top: ['......hhh..lll......', '.....hhhhhlllll.....', '.......hhhlll.......', '.........ll.........', '.......llllll.......'],
+  }),
+  drone({
+    id: 'luna',
+    name: 'Luna',
+    about: 'The drone in lavender, with two long ears.',
+    colors: { body: '#ab93ef', hands: '#8665cc', eyes: '#fff2f6', v: '#302451', h: '#cfc3ff', s: '#7455b3', p: '#ff98bd' },
+    top: ['......hh....hh......', '.....hph....hph.....', '.....hph....hph.....', '......hp....ph......', '......hhhhhhhh......'],
+  }),
+]
+
+/** What Astra drew for each of them. */
+export const codexSelfMade = [
   {
     ...hover,
     id: 'astra',

@@ -28,7 +28,7 @@ Clawd shows the action the agent on screen is taking right now: editing a file, 
 
 ## A character for every provider and model
 
-Opus, Sonnet, Haiku, Fable, Mythos, Codex (Astra, Sol, Terra, Luna), Antigravity (Neon, Carbon, Helium, Hydrogen), Grok, DeepSeek and others each have their own avatar. Opus, Sonnet and the Codex family were each designed by the model they show. Clawd becomes the model running the thread, and each helper becomes the model of its agent. Change any of them, or pin one character for everything, in **Settings -> Busy Clawd -> Character**.
+Opus, Sonnet, Haiku, Fable, Mythos, Codex (Astra, Sol, Terra, Luna), Antigravity (Neon, Carbon, Helium, Hydrogen), Grok, DeepSeek and others each have their own avatar. Each model is a version of its provider's character: Claude models are Clawd, Codex models are the drone and Antigravity models are the ringed planet, each in its own color with one thing of its own. Outfits are separate and go on top. The looks that models drew for themselves are there to pick too, such as **Mythos (self made)**. Clawd becomes the model running the thread, and each helper becomes the model of its agent. Change any of them, or pin one character for everything, in **Settings -> Busy Clawd -> Character**.
 
 ![All avatars](docs/avatars.png)
 

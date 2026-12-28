@@ -1,6 +1,14 @@
-import { codex } from './looks/codex.js'
+import { antigravity, antigravitySelfMade } from './looks/antigravity.js'
+import { claude } from './looks/claude.js'
+import { codex, codexSelfMade } from './looks/codex.js'
+import { fable } from './looks/fable.js'
+import { haiku } from './looks/haiku.js'
+import { mythos } from './looks/mythos.js'
 import { opus } from './looks/opus.js'
 import { sonnet } from './looks/sonnet.js'
+
+/** A look that a model drew for itself, next to the one it has as a member of its provider's family. */
+const selfMade = look => ({ ...look, id: `${look.id}-self-made`, name: `${look.name} (self made)` })
 
 /**
  * Everyone who comes with the plugin. The pictures are read by `compileSkin` in shapes.js: a letter is a dot of two by two of
@@ -8,151 +16,9 @@ import { sonnet } from './looks/sonnet.js'
  */
 export const ROSTER = [
   { id: 'clawd', name: 'Clawd', group: 'Claude', about: 'The original, just as he always was.' },
-  opus,
-  sonnet,
-  {
-    id: 'haiku',
-    name: 'Haiku',
-    group: 'Claude',
-    about: 'A small round bud with two leaves.',
-    colors: { body: '#79ad5c', hands: '#5c8d43', a: '#3f7d3c', b: '#a5d67c' },
-    art: [
-      '.aaa....bbb.',
-      'aaaaa..bbbbb',
-      '..aaaabbbb..',
-      '.....aa.....',
-      '_##########_',
-      '############',
-      '##@######@##',
-      '##@######@##',
-    ],
-  },
-  {
-    id: 'fable',
-    name: 'Fable',
-    group: 'Claude',
-    about: 'The fox from the oldest stories.',
-    colors: { body: '#a8432f', hands: '#5a2a26', a: '#a8432f', b: '#f3dcc3', c: '#5a2a26' },
-    art: [
-      'c..........c',
-      'cc........cc',
-      'aba......aba',
-      'abba....abba',
-      '############',
-      '############',
-      '##@######@##',
-      'bb@######@bb',
-      'bbbb#cc#bbbb',
-      'bbbbbbbbbbbb',
-    ],
-  },
-  {
-    id: 'mythos',
-    name: 'Mythos',
-    group: 'Claude',
-    about: 'A violet unicorn with a mane of stars.',
-    colors: { body: '#7752d1', hands: '#5a3aa8', a: '#fff0b8', b: '#e6b94a', c: '#e58bd8', d: '#63d2e8' },
-    art: [
-      '.......a........',
-      '.......a........',
-      '......bb........',
-      '......aaa.ccc...',
-      '......bbbcccddd.',
-      '..######ccccddd.',
-      '..############dc',
-      '..##@######@##dc',
-      '..##@######@##dc',
-    ],
-  },
+  ...claude,
   ...codex,
-  {
-    id: 'antigravity',
-    name: 'Antigravity',
-    group: 'Antigravity',
-    about: 'Bright blue, with a golden ring round the head.',
-    colors: { body: '#3f73ee', hands: '#2c53b8', a: '#ffcf4a', b: '#e59a2f', c: '#9dbcff' },
-    art: [
-      '....bbbbbbbbbb....',
-      '..bbb........bbb..',
-      '.ab............ba.',
-      'aaa############aaa',
-      '.aaaaaaaaaaaaaaaa.',
-      '...##@######@##...',
-      '...##@######@##...',
-      '...############...',
-      '...########cc##...',
-    ],
-  },
-  {
-    id: 'neon',
-    name: 'Neon',
-    group: 'Antigravity',
-    about: 'Hot pink with a buzzing cyan mohawk.',
-    colors: { body: '#f0439b', hands: '#b92873', a: '#38e8f0', b: '#d6fdff' },
-    art: [
-      '.....a...a..',
-      '...a.aa..aa.',
-      '...aaaba.aba',
-      '....abbaabba',
-      '....abbbbba.',
-      '############',
-      '############',
-      '##@######@##',
-      '##@######@##',
-    ],
-  },
-  {
-    id: 'carbon',
-    name: 'Carbon',
-    group: 'Antigravity',
-    about: 'Dark and cut like a gem, wearing its diamond.',
-    colors: { body: '#59616d', hands: '#3f4650', eyes: '#eafcff', a: '#c9f4ff', b: '#7fd3ee', c: '#4aa3c7', d: '#ffffff', e: '#7b8593' },
-    art: [
-      '...dabbbbc..',
-      '..daabbbbcc.',
-      '...aabbbcc..',
-      '....abbcc...',
-      '.....bc.....',
-      '__########__',
-      '_###ee#####_',
-      '##@ee####@##',
-      '##@######@##',
-    ],
-  },
-  {
-    id: 'helium',
-    name: 'Helium',
-    group: 'Antigravity',
-    about: 'Lilac, and held up by a red balloon.',
-    colors: { body: '#c3a4ea', hands: '#9d7cc9', a: '#f2545b', b: '#ffc2c4', c: '#8d93a3' },
-    art: [
-      '.........aaaa...',
-      '........abaaaa..',
-      '........abaaaa..',
-      '........aaaaaa..',
-      '.........aaaa...',
-      '..........c.....',
-      '.........c......',
-      '..############..',
-    ],
-  },
-  {
-    id: 'hydrogen',
-    name: 'Hydrogen',
-    group: 'Antigravity',
-    about: 'The lightest: one drop and one electron.',
-    colors: { body: '#4fc6e8', hands: '#2f9ec2', a: '#ffffff', b: '#ff7a59', c: '#4fc6e8' },
-    art: [
-      '.......cc.......',
-      '......cccc....bb',
-      '.....cccccc...bb',
-      '...cccccccccc...',
-      '..############..',
-      '..#aa#########..',
-      '..##@######@##..',
-      '..##@######@##..',
-    ],
-  },
+  ...antigravity,
   {
     id: 'grok',
     name: 'Grok',
@@ -245,4 +111,5 @@ export const ROSTER = [
       '##@######@##',
     ],
   },
+  ...[opus, sonnet, haiku, fable, mythos, ...codexSelfMade, ...antigravitySelfMade].map(selfMade),
 ]

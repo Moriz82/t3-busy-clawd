@@ -94,14 +94,23 @@ test('nobody keeps a piece of Clawd in his own colors, in any scene, arrival or 
 test('a color stays with its performer and off the props', () => {
   const helpers = [0, 1].map(place => ({ id: place + 1, look: 0, wears: {}, age: 30, place, isBlinking: false }))
   const args = ['reply', 40, 4, { act: 'reply', t: 40 }, { helpers, room: 2, most: 5 }]
-  const parts = castFrame(engine, args, { lead: 'neon', minis: ['sol', 'haiku'] })
+  const parts = castFrame(engine, args, { lead: 'opus', minis: ['grok', 'haiku'] })
   const bodies = Object.fromEntries(ROSTER.filter(one => one.colors).map(one => [one.id, one.colors.body]))
   const spans = color => parts.filter(part => part[4] === color).map(([x]) => x)
   assert.ok(spans(bodies.haiku).every(x => x < 38))
-  assert.ok(spans(bodies.sol).every(x => x >= 38 && x < 76))
-  assert.ok(spans(bodies.neon).every(x => x >= 76))
+  assert.ok(spans(bodies.grok).every(x => x >= 38 && x < 76))
+  assert.ok(spans(bodies.opus).every(x => x >= 76))
   // The spark on the lid of his laptop and the first line of his letter are not him.
   assert.deepEqual(parts.filter(([x, , , , color]) => color === CLAY && x > 76), engine.frame(...args).filter(([x, y, w, h, color]) => color === CLAY && x > 76 && !(w === 24 && h > 5)))
+})
+
+test('models look like their family, and what they drew themselves is there to pick', () => {
+  const ids = listAvatars().map(one => one.id)
+  for (const { id, avatar, group } of MODEL_FAMILIES.filter(one => ['Claude', 'Codex', 'Antigravity'].includes(one.group))) {
+    assert.ok(!avatar.endsWith('-self-made'))
+    if (id === avatar) assert.ok(ids.includes(`${id}-self-made`), `${group} ${id}`)
+  }
+  assert.equal(listAvatars().find(one => one.id === 'mythos-self-made').name, 'Mythos (self made)')
 })
 
 test('settings without a lead follow the model', () => {
