@@ -1,0 +1,49 @@
+{
+  "name": "t3-busy-clawd",
+  "version": "1.0.0",
+  "description": "A small pixel-art Clawd perched on T3 Code's message box who acts out what your agent is doing — adapted from samyin999/busy-clawd for T3 Code's native theme system.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "t3-busy-clawd": "./bin/t3-busy-clawd.mjs"
+  },
+  "exports": {
+    ".": "./src/theme.mjs",
+    "./sprites": "./src/sprites.mjs",
+    "./palettes": "./src/palettes.mjs",
+    "./watch": "./src/watch.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "themes/",
+    "vendor/",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node bin/t3-busy-clawd.mjs build --out themes/t3-busy-clawd.json",
+    "preview": "node bin/t3-busy-clawd.mjs preview --out docs/preview.html",
+    "install-theme": "node bin/t3-busy-clawd.mjs install",
+    "watch": "node bin/t3-busy-clawd.mjs watch",
+    "test": "node --test test/*.test.mjs",
+    "bundle-engine": "bun build vendor/busy-clawd/entry.ts --target=node --format=esm --outfile=src/vendor-engine.mjs"
+  },
+  "keywords": [
+    "t3-code",
+    "t3code",
+    "theme",
+    "clawd",
+    "busy-clawd",
+    "mascot",
+    "pixel-art"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Moriz82/t3-busy-clawd"
+  },
+  "homepage": "https://github.com/Moriz82/t3-busy-clawd"
+}

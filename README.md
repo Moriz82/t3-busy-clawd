@@ -1,0 +1,135 @@
+# t3-busy-clawd
+
+A small pixel-art Clawd perched on T3 Code's message box who acts out what your agent is doing, built natively on T3 Code's theme system. Nothing else about how T3 Code looks changes.
+
+Adapted from [`samyin999/busy-clawd`](https://github.com/samyin999/busy-clawd) (MIT) for [T3 Code](https://t3.codes).
+
+![t3-busy-clawd demo](docs/demo.gif)
+
+> Fan-made. Not made, endorsed, or supported by Anthropic or T3 / Ping Labs. Clawd and the Claude logo belong to Anthropic.
+
+## Why a native theme (and not a fork)?
+
+T3 Code does not have a Claude-Code-style runtime UI plugin API, so patching `app.asar` breaks on every nightly update. Instead, T3 Code has a first-class **Environment Theme System** (`~/.t3/userdata/themes/<id>.json`, `t3 theme set`, and live `CSSStyleSheet.replaceSync()` hot reload).
+
+`t3-busy-clawd` compiles authentic pixel-art sprite sheets directly from `samyin999/busy-clawd`'s MIT rendering engine into a single portable T3 Code theme JSON file:
+
+- **One file, zero fork, zero app patching** — works on T3 Code Desktop (Linux, macOS, Windows) and Web, and survives updates.
+- **Preserves stock T3 Code colors** in both Dark and Light mode (or merges cleanly on top of any built-in or custom T3 Code theme via `--base`).
+- **Real-time pure-CSS `:has()` activity reactivity** — reacts directly to T3 Code's live timeline and composer DOM with no background process needed.
+- **Full `busy-clawd` wardrobe** — dress Clawd and his subagent minis using all **59 hats, 55 clothes, 38 accessories, 23 crews, 27 idle antics, and 5 computers**.
+- **Optional live companion (`t3-busy-clawd watch`)** — watches local `statev2.sqlite` (read-only) and `t3 usage limits` for exact tool classification, exact running subagent count (1-3 minis), turn-complete celebrations, idle napping, and out-of-usage sleep mode.
+
+## Quick install
+
+### Option 1: Single-file install (no Node required)
+
+1. Download [`themes/t3-busy-clawd.json`](themes/t3-busy-clawd.json).
+2. Install via CLI:
+   ```sh
+   t3 theme set themes/t3-busy-clawd.json
+   ```
+   **Or in the T3 Code app:** open **Settings -> Appearance -> Add a theme**, drop `t3-busy-clawd.json` in, and select **Busy Clawd**.
+
+### Option 2: Clone and install with the Wardrobe CLI (Node.js >= 18, zero npm dependencies)
+
+```sh
+git clone https://github.com/Moriz82/t3-busy-clawd.git
+cd t3-busy-clawd
+node bin/t3-busy-clawd.mjs install
+```
+
+## What Clawd acts out
+
+All 15 scenes are baked at sharp 2x half-pixel precision from `samyin999/busy-clawd`:
+
+| Scene | Triggered in T3 Code |
+| --- | --- |
+| **Idle** | Standing on the message box, blinking and looking around (or your chosen `--idle` antic) |
+| **Thinking** | Active turn / `[data-timeline-row-kind="thinking"]` / reasoning |
+| **Running command** | Active terminal / shell execution |
+| **Editing code** | Active file edit / write |
+| **Reading & searching** | Active file read, grep, glob, or code search |
+| **Browsing web** | Active web search or browser fetch |
+| **Writing reply** | Streaming assistant response |
+| **Computer use** | Active browser/desktop computer-use tool |
+| **Subagents + Helper Minis** | Active subagents (up to 3 mini Clawds appear beside him on the left) |
+| **Compacting context** | Context compaction press animation |
+| **Waiting for approval** | Shield up while an approval, question, or secret prompt waits for you |
+| **Error / retrying** | Failed tool call / error indicator |
+| **Planning (blueprint)** | Active proposed plan |
+| **Celebrating done** | Hops twice when a turn finishes (`watch` mode) |
+| **Sleeping / out of usage** | Nightcap + floating Zzzs after idle timeout or when limits reach 0% (`watch` mode) |
+
+## Wardrobe and customization
+
+![Wardrobe and crews](docs/wardrobe.png)
+
+List every available crew, hat, garment, accessory, idle antic, and computer:
+
+```sh
+node bin/t3-busy-clawd.mjs wardrobe
+```
+
+Dress Clawd and hot-reload T3 Code immediately:
+
+```sh
+# Use a full crew preset (dresses Clawd + all helper minis)
+node bin/t3-busy-clawd.mjs install --crew wizards
+
+# Mix and match individual slots + computer style + display size
+node bin/t3-busy-clawd.mjs install --hat crown --clothes tuxedo --accessory monocleGlass --computer 1 --size 110
+
+# Pick an idle antic (coffee, wave, butterfly, moonwalk, book, ball, bubble, music, ...)
+node bin/t3-busy-clawd.mjs install --idle coffee
+
+# Combine Busy Clawd with another built-in or custom T3 Code theme (e.g. grove or t3-clawd.json)
+node bin/t3-busy-clawd.mjs install --base grove
+node bin/t3-busy-clawd.mjs install --base ./path/to/your-theme.json --name "My Theme + Clawd"
+```
+
+Preview your customized Clawd in a standalone HTML page:
+
+```sh
+node bin/t3-busy-clawd.mjs preview --crew pirates --out /tmp/preview.html
+```
+
+## Optional live companion watcher
+
+For features pure CSS cannot observe (exact dynamic MCP tool names, exact active subagent count, turn-complete cheer hops, idle nap timer, and `t3 usage limits` out-of-usage sleep), run:
+
+```sh
+node bin/t3-busy-clawd.mjs watch
+```
+
+- Opens `~/.t3/userdata/statev2.sqlite` **read-only** using indexed queries (< 10 ms).
+- Atomically updates only the live override block at the end of `~/.t3/userdata/themes/t3-busy-clawd.json`, which T3 Code Server hot-pushes via `CSSStyleSheet.replaceSync()`.
+- Stopping the watcher (`Ctrl+C`) restores the theme cleanly to standalone pure-CSS mode.
+
+## Removing
+
+```sh
+t3 theme set t3-code
+```
+
+Or with the CLI (reverts to stock and deletes the theme JSON):
+
+```sh
+node bin/t3-busy-clawd.mjs uninstall
+```
+
+## Development
+
+```sh
+# Run tests
+npm test
+
+# Rebuild the prebuilt theme JSON and interactive HTML preview
+npm run build
+npm run preview
+```
+
+## Credits & license
+
+- Pixel art, animations, scenes, wardrobe, and crews: [`samyin999/busy-clawd`](https://github.com/samyin999/busy-clawd) (MIT, Copyright (c) 2026 samyin999), vendored under [`vendor/busy-clawd/`](vendor/busy-clawd/).
+- Code license: [MIT](LICENSE). That does not cover the Clawd character or Claude logo, which belong to Anthropic.

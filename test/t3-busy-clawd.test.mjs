@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+
+import { encodePng } from '../src/png.mjs'
+import { FRAME_COLS, MAX_MINIS, SCENE_ROWS, renderMainSpriteSheet, renderMinisSpriteSheet, resolveWardrobe } from '../src/sprites.mjs'
+import {
+  LIVE_MARKER_END,
+  LIVE_MARKER_START,
+  T3_THEME_CSS_MAX_CHARS,
+  buildTheme,
+  patchThemeLiveOverride,
+} from '../src/theme.mjs'
+import { classifyToolName, mapTurnItemToScene } from '../src/watch.mjs'
+
+// T3 Code server's exact remote-CSS rejection regexes (from environmentTheme.mjs)
+const FORBIDDEN_IMAGE_SET = /image-set\(|\bsrc\(/i
+const FORBIDDEN_REMOTE_URL = /url\((?![ \t\n\f\r]*["']?(?:data:|#))/i
+const FORBIDDEN_IMPORT = /@import/i
+
+test('encodePng emits valid indexed PNG header and chunks', () => {
+  const rgba = new Uint8Array(4 * 2 * 4)
+  // Pixel (0,0): opaque terracotta; pixel (1,0): transparent
+  rgba.set([0xd9, 0x77, 0x57, 255], 0)
+  const buf = encodePng(4, 2, rgba)
+  assert.deepEqual([...buf.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
+  assert.equal(buf.toString('ascii', 12, 16), 'IHDR')
+  assert.equal(buf.readUInt32BE(16), 4)
+  assert.equal(buf.readUInt32BE(20), 2)
+  assert.equal(buf[25], 3) // indexed colorType
+  assert.ok(buf.includes(Buffer.from('PLTE', 'ascii')))
+  assert.ok(buf.includes(Buffer.from('tRNS', 'ascii')))
+  assert.ok(buf.includes(Buffer.from('IEND', 'ascii')))
+})
+
+test('sprite renderer generates expected sheet dimensions for all scenes and minis', () => {
+  const main = renderMainSpriteSheet({ scale: 2 })
+  assert.equal(main.cols, FRAME_COLS)
+  assert.equal(main.rows, SCENE_ROWS.length)
+  assert.equal(main.pixelWidth, 96 * 2 * FRAME_COLS)
+  assert.equal(main.pixelHeight, 48 * 2 * SCENE_ROWS.length)
+  assert.ok(main.png.length > 5000 && main.png.length < 40000)
+
+  const minis = renderMinisSpriteSheet({ scale: 2 })
+  assert.equal(minis.rows, MAX_MINIS)
+  assert.equal(minis.pixelWidth, 38 * MAX_MINIS * 2 * FRAME_COLS)
+  assert.ok(minis.png.length > 1000 && minis.png.length < 15000)
+})
+
+test('buildTheme satisfies all T3 Code theme schema and CSS sandbox constraints', () => {
+  const { theme, stats } = buildTheme()
+  assert.equal(theme.version, 1)
+  assert.ok(theme.name.length > 0 && theme.name.length <= 48)
+  assert.equal(theme.appearance, 'dark')
+  assert.ok(theme.colors && Object.keys(theme.colors).length > 40)
+  assert.ok(theme.variants?.light && Object.keys(theme.variants.light).length > 40)
+  assert.ok(theme.css.length <= T3_THEME_CSS_MAX_CHARS)
+  assert.equal(stats.scale, 2)
+  assert.equal(FORBIDDEN_IMAGE_SET.test(theme.css), false)
+  assert.equal(FORBIDDEN_REMOTE_URL.test(theme.css), false)
+  assert.equal(FORBIDDEN_IMPORT.test(theme.css), false)
+})
+
+test('buildTheme merges custom base theme and auto-falls back to scale=1 when base CSS is large', () => {
+  const dir = mkdtempSync(join(tmpdir(), 't3bc-test-'))
+  try {
+    const customPath = join(dir, 'custom.json')
+    const bigCss = '/* pad */' + 'a{color:inherit}'.repeat(4000) // ~60KB
+    writeFileSync(
+      customPath,
+      JSON.stringify({
+        version: 1,
+        name: 'Custom',
+        appearance: 'dark',
+        canvas: '#121212',
+        accent: '#d97757',
+        css: bigCss,
+      }),
+    )
+    const { theme, stats } = buildTheme({ base: customPath, crew: 'wizards' })
+    assert.equal(stats.scale, 1)
+    assert.ok(theme.css.startsWith('/* pad */'))
+    assert.ok(theme.css.length <= T3_THEME_CSS_MAX_CHARS)
+    assert.equal(theme.canvas, '#121212')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('resolveWardrobe accepts crews and overrides and rejects unknown items', () => {
+  const w = resolveWardrobe({ crew: 'court', hat: 'wizard', accessory: 'none' })
+  assert.equal(w.him.hat, 'wizard')
+  assert.equal(w.him.clothes, 'robe')
+  assert.equal(w.him.accessory, undefined)
+  assert.equal(w.minis.length, 5)
+  assert.equal(w.minis[0].hat, 'jester')
+
+  assert.throws(() => resolveWardrobe({ hat: 'nonexistent_hat' }), /Unknown hat/)
+  assert.throws(() => resolveWardrobe({ crew: 'nonexistent_crew' }), /Unknown crew/)
+})
+
+test('patchThemeLiveOverride cleanly injects and clears live watcher overrides', () => {
+  const { theme } = buildTheme({ scale: 1 })
+  const patched = patchThemeLiveOverride(theme, { scene: 'command', minis: 2 })
+  assert.ok(patched.css.includes('--t3bc-row:2!important'))
+  assert.ok(patched.css.includes('--t3bc-mrow:1!important'))
+  assert.ok(patched.css.includes(LIVE_MARKER_START))
+  assert.ok(patched.css.includes(LIVE_MARKER_END))
+
+  const restored = patchThemeLiveOverride(patched, null)
+  assert.equal(restored.css.includes('--t3bc-row:2!important'), false)
+  assert.equal(restored.css, theme.css)
+})
+
+test('watch classifiers map T3 Code items and tool names to expected Busy Clawd scenes', () => {
+  assert.equal(classifyToolName('run_command'), 'command')
+  assert.equal(classifyToolName('edit_file'), 'code')
+  assert.equal(classifyToolName('read_file'), 'read')
+  assert.equal(classifyToolName('search_web'), 'web')
+  assert.equal(classifyToolName('mcp__cua-linux__js'), 'mouse')
+  assert.equal(classifyToolName('invoke_subagent'), 'team')
+
+  assert.equal(mapTurnItemToScene({ type: 'command_execution', status: 'running' }), 'command')
+  assert.equal(mapTurnItemToScene({ type: 'file_change', status: 'running' }), 'code')
+  assert.equal(mapTurnItemToScene({ type: 'compaction', status: 'running' }), 'compact')
+  assert.equal(mapTurnItemToScene({ type: 'approval_request', status: 'pending' }), 'shielded')
+  assert.equal(mapTurnItemToScene({ type: 'error', status: 'failed' }), 'stuck')
+  assert.equal(
+    mapTurnItemToScene({ type: 'dynamic_tool', status: 'running', payload_json: JSON.stringify({ toolName: 'web_search' }) }),
+    'web',
+  )
+})
