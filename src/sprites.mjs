@@ -14,47 +14,51 @@ import {
   frame,
 } from './vendor-engine.mjs'
 import { encodePng, parseHexColor } from './png.mjs'
+import { registerCyberWardrobe } from './cyber-wardrobe.mjs'
+
+registerCyberWardrobe()
 
 export const FRAME_COLS = 16
 
 /**
- * Additional security / cyber operations crews layered cleanly on top of upstream busy-clawd crews.
+ * Additional security / cyber operations crews layered cleanly on top of upstream busy-clawd crews,
+ * outfitted with custom Blue Team, Red Team, and Hacked wardrobe items.
  */
 export const CUSTOM_CREWS = {
   blueTeam: {
     name: 'Blue Team SOC',
     also: 'blue team soc defender incident response',
-    him: { hat: 'headphones', clothes: 'navySuit', accessory: 'badge' },
+    him: { hat: 'socHeadset', clothes: 'blueVest', accessory: 'blueVisor' },
     minis: [
-      { hat: 'cap', clothes: 'navySuit', accessory: 'glasses' },
-      { hat: 'headphones', clothes: 'greySuit', accessory: 'clipboard' },
-      { hat: 'headphones', clothes: 'navySuit', accessory: 'badge' },
-      { hat: 'cap', clothes: 'business', accessory: 'glasses' },
-      { hat: 'headphones', clothes: 'navySuit' },
+      { hat: 'socCap', clothes: 'blueVest', accessory: 'blueShield' },
+      { hat: 'socHeadset', clothes: 'socJacket', accessory: 'blueVisor' },
+      { hat: 'socCap', clothes: 'socJacket', accessory: 'glasses' },
+      { hat: 'socHeadset', clothes: 'blueVest', accessory: 'badge' },
+      { hat: 'socCap', clothes: 'blueVest', accessory: 'blueShield' },
     ],
   },
   redTeam: {
     name: 'Red Team Ops',
     also: 'red team offensive adversary pentest',
-    him: { hat: 'headphones', clothes: 'burgundySuit', accessory: 'shades' },
+    him: { hat: 'redHood', clothes: 'redHoodie', accessory: 'redVisor' },
     minis: [
-      { hat: 'beanie', clothes: 'hoodie', accessory: 'mask' },
-      { hat: 'headphones', clothes: 'hoodie', accessory: 'shades' },
-      { hat: 'beanie', clothes: 'burgundySuit', accessory: 'bandana' },
-      { hat: 'headphones', clothes: 'skeleton', accessory: 'shades' },
-      { hat: 'beanie', clothes: 'hoodie', accessory: 'shades' },
+      { hat: 'redBeret', clothes: 'redHoodie', accessory: 'shades' },
+      { hat: 'redHood', clothes: 'redOpsVest', accessory: 'balaclava' },
+      { hat: 'redBeret', clothes: 'redOpsVest', accessory: 'redVisor' },
+      { hat: 'redHood', clothes: 'redHoodie', accessory: 'balaclava' },
+      { hat: 'redBeret', clothes: 'redHoodie', accessory: 'shades' },
     ],
   },
   hacked: {
     name: 'Root Shell / Hacked',
     also: 'hacked matrix breach glitch phosphor',
-    him: { hat: 'headphones', clothes: 'skeleton', accessory: 'shades' },
+    him: { hat: 'glitchHood', clothes: 'matrixCoat', accessory: 'hackedMask' },
     minis: [
-      { hat: 'beanie', clothes: 'hoodie', accessory: 'shades' },
-      { hat: 'headphones', clothes: 'skeleton', accessory: 'shades' },
-      { hat: 'beanie', clothes: 'skeleton', accessory: 'shades' },
-      { hat: 'headphones', clothes: 'hoodie', accessory: 'glasses' },
-      { hat: 'beanie', clothes: 'hoodie', accessory: 'shades' },
+      { hat: 'matrixCap', clothes: 'rootHoodie', accessory: 'matrixShades' },
+      { hat: 'glitchHood', clothes: 'matrixCoat', accessory: 'matrixShades' },
+      { hat: 'matrixCap', clothes: 'rootHoodie', accessory: 'hackedMask' },
+      { hat: 'glitchHood', clothes: 'rootHoodie', accessory: 'matrixShades' },
+      { hat: 'matrixCap', clothes: 'matrixCoat', accessory: 'matrixShades' },
     ],
   },
 }

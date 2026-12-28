@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
+import { CYBER_ITEM_META } from '../src/cyber-wardrobe.mjs'
+import { buildCatalog, startGuiServer } from '../src/gui.mjs'
 import { encodePng } from '../src/png.mjs'
 import { FRAME_COLS, MAX_MINIS, SCENE_ROWS, renderMainSpriteSheet, renderMinisSpriteSheet, resolveWardrobe } from '../src/sprites.mjs'
 import {
@@ -156,10 +158,58 @@ test('cyber theme presets (blue-team, red-team, hacked) build valid themes withi
   assert.equal(blueTheme.css.includes('@keyframes t3bc-glitch'), false)
 })
 
-test('custom cyber crews resolve cleanly', () => {
+test('custom cyber crews and all 18 cyber wardrobe items resolve and render cleanly', () => {
   for (const crew of ['blueTeam', 'redTeam', 'hacked']) {
     const w = resolveWardrobe({ crew })
     assert.ok(w.him.hat && w.him.clothes && w.him.accessory)
     assert.equal(w.minis.length, 5)
+  }
+
+  let totalCyberItems = 0
+  for (const [slot, map] of Object.entries(CYBER_ITEM_META)) {
+    for (const id of Object.keys(map)) {
+      totalCyberItems += 1
+      const w = resolveWardrobe({ [slot]: id })
+      assert.equal(w.him[slot], id)
+    }
+  }
+  assert.equal(totalCyberItems, 18)
+})
+
+test('GUI settings server serves catalog, thumbnails, live preview, and theme export', async () => {
+  const catalog = buildCatalog()
+  assert.equal(catalog.crews.length, 26)
+  assert.equal(catalog.hat.length, 65)
+  assert.equal(catalog.clothes.length, 61)
+  assert.equal(catalog.accessory.length, 44)
+  assert.equal(catalog.crews[0].id, 'blueTeam')
+  assert.equal(catalog.crews[1].id, 'redTeam')
+  assert.equal(catalog.crews[2].id, 'hacked')
+
+  const gui = await startGuiServer({ port: 0, openBrowser: false })
+  try {
+    const html = await fetch(gui.url + '/').then(r => r.text())
+    assert.ok(html.includes('Busy Clawd Settings'))
+
+    const catRes = await fetch(gui.url + '/api/catalog').then(r => r.json())
+    assert.equal(catRes.crews.length, 26)
+
+    const hatThumb = Buffer.from(await fetch(gui.url + '/api/thumbs/hat').then(r => r.arrayBuffer()))
+    assert.deepEqual([...hatThumb.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
+
+    const prevRes = await fetch(gui.url + '/api/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        base: 't3-code',
+        fx: 'none',
+        him: { hat: 'glitchHood', clothes: 'matrixCoat', accessory: 'hackedMask' },
+        minis: [{}, {}, {}, {}, {}],
+      }),
+    }).then(r => r.json())
+    assert.ok(prevRes.mainBase64.length > 1000)
+    assert.ok(prevRes.stats.cssLength <= T3_THEME_CSS_MAX_CHARS)
+  } finally {
+    await gui.close()
   }
 })

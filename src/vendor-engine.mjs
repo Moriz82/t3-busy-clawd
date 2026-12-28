@@ -1,4 +1,4 @@
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/pixels.ts
+// vendor/busy-clawd/hooks/pixels.ts
 var PER_COLUMN = 16 / 3;
 var PER_ROW = 12;
 var WIDTH = 96;
@@ -167,7 +167,7 @@ var eyes = (ahead, high, look, apart = 12) => {
   });
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/costumes.ts
+// vendor/busy-clawd/hooks/costumes.ts
 var INKS = {
   r: RED,
   R: "#9c2430",
@@ -1728,7 +1728,7 @@ var lined = (draw, color) => {
   pieces.forEach(([x, y, w, h, its]) => put(x, y, w, h, its));
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/json.ts
+// vendor/busy-clawd/hooks/json.ts
 class Wrong extends Error {
 }
 var DEEPEST = 12;
@@ -1835,7 +1835,7 @@ var plain = (text, most = 30) => {
   return line.length > most ? `${line.slice(0, most - 1).join("")}…` : line.join("");
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/format.ts
+// vendor/busy-clawd/hooks/format.ts
 var OWN = "own:";
 var isOwn = (id) => /^own:(?:[\p{L}\p{N} _-]{1,60}\/)?[\p{L}\p{N} _-]{1,60}$/u.test(id);
 var packOf = (id) => !isOwn(id) ? null : id.includes("/") ? id.slice(OWN.length, id.indexOf("/")) : "";
@@ -2070,7 +2070,7 @@ var costumeFrom = found(costumeOf);
 var wearableFrom = found((all) => Object.hasOwn(Object(all), "team") ? teamOf(all) : costumeOf(all));
 var actFrom = found(actOf);
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/wardrobe.ts
+// vendor/busy-clawd/hooks/wardrobe.ts
 var JACKET = "#3f4c6b";
 var LAPEL = "#56658a";
 var KNOT2 = "#9c2430";
@@ -2288,7 +2288,7 @@ var sew = () => {
   sleeves = [];
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/arrivals.ts
+// vendor/busy-clawd/hooks/arrivals.ts
 var arc = (t, from, to) => t <= from || t >= to ? 0 : Math.sin((t - from) / (to - from) * Math.PI);
 var along = (t, from, to) => Math.min(1, Math.max(0, (t - from) / (to - from)));
 var tallest = () => dressed.hat?.tall ?? 0;
@@ -2468,7 +2468,7 @@ var ARRIVE = {
 var ARRIVALS = ARRIVE.turns;
 var arrive = (which, t) => ARRIVALS[which]?.draw(t);
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/idles.ts
+// vendor/busy-clawd/hooks/idles.ts
 var PINK = "#ee8fb4";
 var during = (t, from, to, soft = 4) => ease(t, from, from + soft) - ease(t, to - soft, to);
 var wave = (t, period) => Math.sin(t / period * Math.PI * 2);
@@ -3017,7 +3017,7 @@ var IDLES = [
   }
 ];
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/minis.ts
+// vendor/busy-clawd/hooks/minis.ts
 var COLLAR4 = 5;
 var hat2 = (low, ...rows) => {
   const draw = picture(...rows);
@@ -3183,7 +3183,7 @@ var ownHat = (x, top, color) => {
     r(x + 2, top - 2, 8, 2, color);
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/spent.ts
+// vendor/busy-clawd/hooks/spent.ts
 var GLYPHS = {
   0: [".##.", "#..#", "#..#", "#..#", "#..#", "#..#", ".##."],
   1: [".##.", "###.", ".##.", ".##.", ".##.", ".##.", "####"],
@@ -3279,7 +3279,7 @@ var clock = ({ text, gone, up, rung }, x = 58) => {
   [2, 5, wide - 6, wide - 3].forEach((q, i) => put(x + q + half(i % 2 === 0 ? -u : u), top - 4 - half(2 * u), 1, 2, LINE));
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/bar.ts
+// vendor/busy-clawd/hooks/bar.ts
 var WOOD = "#8f5d3b";
 var LIGHT_WOOD = "#cfa468";
 var BAR = 40;
@@ -3406,7 +3406,7 @@ var board = ({ text, gone, up }, rung) => {
   });
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/cells.ts
+// vendor/busy-clawd/hooks/cells.ts
 var ACROSS = 4;
 var DOWN = 8;
 var ROWS = HEIGHT / DOWN;
@@ -3447,7 +3447,7 @@ var scarce = new Map(Object.keys(SCARCE).map((mask) => [BLOCKS[Number(mask)] ?? 
 var known2 = new Map;
 var made = new Map;
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/cases.ts
+// vendor/busy-clawd/hooks/cases.ts
 var BLACK = "#0c0c0c";
 var TERM_GREEN = "#5fd38a";
 var TERM_GRAY = "#8b9691";
@@ -3888,7 +3888,7 @@ var compacting = (press, line, isCalled) => {
   perched(Math.min(48, seatOn(flat) + drop), 3 * ease(sat, 0, 1) - Math.min(3, arc), air, isSmiling ? "happy" : isOn && isIn(p, 7.5, upFrom + 1) ? "shut" : "open", ex, ey, arms, give);
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/mail.ts
+// vendor/busy-clawd/hooks/mail.ts
 var isIn2 = (t, from, to) => t >= from && t < to;
 var mix2 = (from, to, p) => from + (to - from) * p;
 var during2 = (t, from, to, soft) => ease(t, from, from + soft) - ease(t, to - soft, to);
@@ -4410,7 +4410,7 @@ var stage = (show, at, isRight, known) => {
   return (isGetting ? gets : gives)({ u: Math.min(t, opens(show)), read: show.line ?? 0, g: Math.max(0, t - opens(show)), away }, place);
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/nap.ts
+// vendor/busy-clawd/hooks/nap.ts
 var mix3 = (from, to, p) => from + (to - from) * p;
 var at = (from, to, p) => Math.round(mix3(from, to, p));
 var bump2 = (t, from, to) => t <= from || t >= to ? 0 : Math.sin((t - from) / (to - from) * Math.PI);
@@ -4676,7 +4676,7 @@ var flopped = (moment) => sleeps(BOX2, { behind: () => {
   return;
 }, edge: WIDTH }, moment, false);
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/thoughts.ts
+// vendor/busy-clawd/hooks/thoughts.ts
 var mix4 = (from, to, p) => from + (to - from) * p;
 var wave2 = (t, period) => Math.sin(t / period * Math.PI * 2);
 var arc2 = (t, from, to) => t <= from || t >= to ? 0 : Math.sin((t - from) / (to - from) * Math.PI);
@@ -5046,7 +5046,7 @@ var rains = {
 };
 var SILLIES = [bonks, spins, juggles, tangles, blows, rains];
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/tiny.ts
+// vendor/busy-clawd/hooks/tiny.ts
 var EDGE = 32;
 var SEAT = [18, 26];
 var TINY_HEIGHT = 9;
@@ -5075,7 +5075,7 @@ var tinyAt = ({ id, age, seat, drop = 0, leaving, cut, isBlinking }, color) => {
   times(2, (i) => put(x + 1 + i * 3, Math.min(top + 5, EDGE), 1, 1.5 - (swings === i + 1 ? 0.5 : 0), CLAY));
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/swarm.ts
+// vendor/busy-clawd/hooks/swarm.ts
 var TAU = Math.PI * 2;
 var mix5 = (from, to, p) => from + (to - from) * p;
 var clamp = (n) => Math.max(0, Math.min(1, n));
@@ -5244,7 +5244,7 @@ var swarmScreen = (x, y, w, h, swarm, bars) => {
   });
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/trials.ts
+// vendor/busy-clawd/hooks/trials.ts
 var isIn3 = (t, from, to) => t >= from && t < to;
 var arc3 = (t, from, to) => isIn3(t, from, to) ? Math.sin((t - from) / (to - from) * Math.PI) : 0;
 var [SIDE, WIDE2] = [-11, 11];
@@ -5379,7 +5379,7 @@ var blueprint = (x, y, w, h, t) => {
   within(x, y + edge, x + w, y + h, () => HOUSE.forEach((line, i) => stroke(x + Math.round((w - 23) / 2), y + Math.round((h - 17) / 2), line, u - i * EVERY - 4)));
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/note.ts
+// vendor/busy-clawd/hooks/note.ts
 var LINES = "#94701c";
 var UNDER = "#fbe3a6";
 var SIZE = 8;
@@ -5452,7 +5452,7 @@ var holdNote = (note, at) => {
   [a - 3, a + SIZE - 1].forEach((q) => r(q, b + 3, 4, 4, HAND));
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/phone.ts
+// vendor/busy-clawd/hooks/phone.ts
 var [WIDE3, TALL2] = [12, 23];
 var SCREEN2 = "#2d4a63";
 var [LEFT_AT, TOP] = [-9, HEIGHT - TALL2];
@@ -5496,7 +5496,7 @@ var phone = (t, gone) => {
   paint.drop = drop;
 };
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/mouse.ts
+// vendor/busy-clawd/hooks/mouse.ts
 var DESKTOP = "#3f70b8";
 var mix7 = (a, b, p) => a + (b - a) * p;
 var clamp2 = (n, from, to) => Math.max(from, Math.min(to, n));
@@ -5786,7 +5786,7 @@ var withPointer = ({ computer, glass, behind, desk, low, watch }, t) => {
 };
 var atMouse = (way, seated, t) => (seatFor(way) === 2 ? withPointer : withMouse)(seated, t);
 
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/scenes.ts
+// vendor/busy-clawd/hooks/scenes.ts
 var rowsIn = (h) => Math.floor((h - 1) / 4);
 var BLACK2 = "#0c0c0c";
 var TERM_GREEN2 = "#5fd38a";
@@ -6631,7 +6631,7 @@ var frame = (scene, t, computer, shown, crew = ALONE, down = 0, idle, isBlinking
   }
   return paint.parts;
 };
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/crews.ts
+// vendor/busy-clawd/hooks/crews.ts
 var CREWS = {
   gentlemen: {
     name: "Gentleclawds",
@@ -6888,7 +6888,7 @@ var CREWS = {
     ]
   }
 };
-// ../../../Projects/t3-busy-clawd/vendor/busy-clawd/hooks/packs.ts
+// vendor/busy-clawd/hooks/packs.ts
 var [BASIC, EXTRA] = [{ id: "basic", name: "Basic" }, { id: "extra", name: "Extra" }];
 var HIS = [BASIC, EXTRA];
 var BASIC_TEAMS = ["gentlemen", "builders", "business", "hospital", "kitchen", "pirates", "court"];
@@ -6900,23 +6900,38 @@ var hisOr = (id, isBasic) => isOwn(id) ? ownPack(packOf(id) ?? "") : isBasic ? B
 var packOfTeam = (id) => hisOr(id, BASIC_TEAMS.includes(id));
 var packOfThing = (slot, id) => hisOr(id, basicThings().has(`${slot}/${id}`));
 export {
+  ACCESSORIES,
+  BLUE,
   CHEER,
+  CLAY,
+  CLOTHES,
   COMPUTER,
   COMPUTERS,
   CREWS,
+  GOLD,
+  GRAY,
+  GREEN,
+  HATS,
   HEIGHT,
   HELPER_WIDTH,
   HIS,
   HOPPER,
   IDLES,
+  INK,
   INSET,
   JUMP,
   LEFT,
+  LINE,
+  MINT,
   MOST_HELPERS,
+  NECK,
   NOBODY,
   NOTHING,
+  PALE,
+  PAPER,
   PER_COLUMN,
   PER_ROW,
+  RED,
   ROUND2 as ROUND,
   SPARKS,
   STANDS_UP,
@@ -6925,16 +6940,24 @@ export {
   WARDROBE,
   WIDTH,
   computerAt,
+  edge,
   everyoneFrom,
   frame,
   handsRest,
   isAtComputer,
+  isBack,
   isFromRight,
   isScreenAct,
   isSitting,
+  onFront,
   packOfTeam,
   packOfThing,
+  paint,
+  pictureIn,
   printedAt,
+  put,
+  r,
   restOf,
-  roundAt
+  roundAt,
+  within
 };

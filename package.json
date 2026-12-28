@@ -25,6 +25,7 @@
     "README.md"
   ],
   "scripts": {
+    "gui": "node bin/t3-busy-clawd.mjs gui",
     "build": "node bin/t3-busy-clawd.mjs build --preset all --out themes",
     "preview": "node bin/t3-busy-clawd.mjs preview --out docs/preview.html",
     "install-theme": "node bin/t3-busy-clawd.mjs install",

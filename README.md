@@ -17,7 +17,8 @@ T3 Code does not have a Claude-Code-style runtime UI plugin API, so patching `ap
 - **One file, zero fork, zero app patching** — works on T3 Code Desktop (Linux, macOS, Windows) and Web, and survives updates.
 - **Preserves stock T3 Code colors** in both Dark and Light mode, **or ships with full Cyber Themes** (`blue-team`, `red-team`, `hacked`) and merges onto any custom theme via `--base`.
 - **Real-time pure-CSS `:has()` activity reactivity** — reacts directly to T3 Code's live timeline and composer DOM with no background process needed.
-- **Full `busy-clawd` wardrobe** — dress Clawd and his subagent minis using all **59 hats, 55 clothes, 38 accessories, 26 crews (23 upstream + Blue Team, Red Team, Hacked), 27 idle antics, and 5 computers**.
+- **Full `busy-clawd` wardrobe + 18 custom Cyber items** — dress Clawd and his 5 helper minis using **65 hats, 61 clothes, 44 accessories, 26 crews (including Blue Team SOC, Red Team Ops, and Hacked / Root Shell), 27 idle antics, and 5 computers**.
+- **Built-in GUI Settings & Wardrobe Menu (`t3-busy-clawd gui`)** — T3-Code-styled local settings UI with visual pixel-art grids, live animated composer stage, favorites, live watcher toggle, and 1-click hot-reload straight into T3 Code (works in your browser or right inside T3 Code's side-panel Browser tab).
 - **Optional live companion (`t3-busy-clawd watch`)** — watches local `statev2.sqlite` (read-only) and `t3 usage limits` for exact tool classification, exact running subagent count (1-3 minis), turn-complete celebrations, idle napping, and out-of-usage sleep mode.
 
 ## Included themes
@@ -84,6 +85,41 @@ All 15 scenes are baked at sharp 2x half-pixel precision from `samyin999/busy-cl
 | **Planning (blueprint)** | Active proposed plan |
 | **Celebrating done** | Hops twice when a turn finishes (`watch` mode) |
 | **Sleeping / out of usage** | Nightcap + floating Zzzs after idle timeout or when limits reach 0% (`watch` mode) |
+
+## GUI Settings & Wardrobe Menu
+
+T3 Code's native theme system injects CSS only (not custom React Settings tabs), so `t3-busy-clawd` includes a matching T3-Code-styled local Settings & Wardrobe GUI that hot-reloads T3 Code live on every change:
+
+```sh
+node bin/t3-busy-clawd.mjs gui
+```
+
+Open `http://127.0.0.1:4193` in your browser or directly inside **T3 Code's built-in side-panel Browser** to keep it docked as a settings tab beside your threads.
+
+![Busy Clawd Settings GUI](docs/gui.png)
+
+- **Wardrobe tab:** Visual pixel-art thumbnails for all 26 crews, 65 hats, 61 clothes, 44 accessories, and saved favorites. Filter by `Cyber`, `Blue Team`, `Red Team`, or `Hacked`, search by name, and dress Clawd or each of `Mini 1` through `Mini 5` individually.
+- **Scenes & Idles tab:** Test all 15 animations live on the composer stage, choose any of the 27 idle antics, and switch between all 5 computer styles.
+- **Theme & FX tab:** Switch presets or base themes, toggle sprite FX (`blue-team`, `red-team`, `hacked`), adjust size (`60%-175%`), position (`left`/`center`/`right`), and export standalone JSONs.
+- **Live Watcher tab:** Start/stop the optional `statev2.sqlite` live companion directly from the GUI.
+
+## Cyber Wardrobe (Blue Team, Red Team & Hacked)
+
+18 hand-drawn pixel-art security items registered directly into the `busy-clawd` engine — mix and match them on Clawd and all 5 helper minis on **any** T3 Code theme (stock, Blue Team, Red Team, Hacked, Grove, or custom):
+
+![Custom Cyber Wardrobe](docs/cyber-wardrobe.png)
+
+```sh
+# Mix cyber wardrobe items onto stock T3 Code
+node bin/t3-busy-clawd.mjs install --hat socHeadset --clothes blueVest --accessory blueVisor
+node bin/t3-busy-clawd.mjs install --hat redHood --clothes redHoodie --accessory balaclava
+node bin/t3-busy-clawd.mjs install --hat glitchHood --clothes matrixCoat --accessory hackedMask
+
+# Or wear full cyber crews (Clawd + all 5 minis)
+node bin/t3-busy-clawd.mjs install --crew blueTeam
+node bin/t3-busy-clawd.mjs install --crew redTeam
+node bin/t3-busy-clawd.mjs install --crew hacked
+```
 
 ## Wardrobe and customization
 

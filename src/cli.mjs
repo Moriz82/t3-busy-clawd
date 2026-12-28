@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { startGuiServer } from './gui.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
 import { renderPreviewHtml } from './preview.mjs'
 import { ALL_CREWS, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
@@ -15,6 +16,7 @@ USAGE
   t3-busy-clawd <command> [options]
 
 COMMANDS
+  gui         Launch the local T3-Code-styled Settings & Wardrobe GUI (http://127.0.0.1:4193)
   install     Build and install t3-busy-clawd (or a cyber preset / all presets) into T3 Code
   build       Generate a standalone T3 Code theme JSON file
   wardrobe    List all available presets, crews, hats, clothes, accessories, idles, and FX
@@ -49,13 +51,19 @@ WATCH OPTIONS
   --no-usage              Disable polling "t3 usage limits"
   --quiet                 Suppress watcher status logs
 
+GUI OPTIONS
+  --port <port>           Localhost port for GUI server (default: 4193)
+  --no-open               Do not automatically open the browser
+
 EXAMPLES
+  t3-busy-clawd gui
   t3-busy-clawd install
   t3-busy-clawd install --preset blue-team
   t3-busy-clawd install --preset red-team
   t3-busy-clawd install --preset hacked
   t3-busy-clawd install --preset all
-  t3-busy-clawd install --crew wizards --size 110
+  t3-busy-clawd install --crew blueTeam
+  t3-busy-clawd install --hat glitchHood --clothes matrixCoat --accessory hackedMask
   t3-busy-clawd build --base ./t3-clawd.json --out ./t3-clawd-with-busy-clawd.json
   t3-busy-clawd watch --id red-team
 `
@@ -63,7 +71,7 @@ EXAMPLES
 function parseArgs(argv) {
   const args = []
   const opts = {}
-  const boolFlags = new Set(['help', 'no-minis', 'no-usage', 'quiet', 'json', 'no-activate'])
+  const boolFlags = new Set(['help', 'no-minis', 'no-usage', 'quiet', 'json', 'no-activate', 'no-open'])
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i]
     if (!token.startsWith('--')) {
@@ -180,6 +188,24 @@ export async function runCli(argv = process.argv.slice(2)) {
   const { command, opts } = parseArgs(argv)
   if (!command || command === 'help' || opts.help) {
     console.log(HELP)
+    return
+  }
+
+  if (command === 'gui' || command === 'settings') {
+    const port = opts.port !== undefined ? Number(opts.port) : 4193
+    const { url, close } = await startGuiServer({
+      port,
+      baseDir: opts['base-dir'],
+      openBrowser: !opts['no-open'],
+    })
+    console.log(`Busy Clawd Settings GUI running at ${url}`)
+    console.log(`Tip: Open ${url} in your browser or right inside T3 Code's side-panel Browser tab.`)
+    console.log('Press Ctrl+C to stop.')
+    const shutdown = () => {
+      close().finally(() => process.exit(0))
+    }
+    process.on('SIGINT', shutdown)
+    process.on('SIGTERM', shutdown)
     return
   }
 
