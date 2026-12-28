@@ -16,6 +16,8 @@ export const DEFAULT_CONFIG = {
   position: 'right',
   scale: 2,
   showMinis: true,
+  maxMinis: 4,
+  overflowMode: 'swarm',
   autoApply: true,
   favorites: [],
 }

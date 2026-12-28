@@ -5,10 +5,10 @@ import { dirname, join, resolve } from 'node:path'
 import { startGuiServer } from './gui.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
 import { renderPreviewHtml } from './preview.mjs'
-import { ALL_CREWS, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
+import { ALL_CREWS, MAX_MINIS, MINIS_OVERFLOW_MODES, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
 import { buildTheme } from './theme.mjs'
 import { COMPUTERS, IDLES, THERE_IS, WARDROBE, computerAt } from './vendor-engine.mjs'
-import { resolveT3Binary, resolveT3UserdataDir, runWatcher } from './watch.mjs'
+import { computeSubagentDisplay, readSubagentsSnapshot, resolveT3Binary, resolveT3UserdataDir, runWatcher } from './watch.mjs'
 
 const HELP = `t3-busy-clawd — Busy Clawd for T3 Code (native themes + wardrobe builder + optional live watcher)
 
@@ -21,8 +21,9 @@ COMMANDS
   build       Generate a standalone T3 Code theme JSON file
   wardrobe    List all available presets, crews, hats, clothes, accessories, idles, and FX
   preview     Generate a self-contained HTML preview page
+  subagents   Inspect currently tracked active & recent subagents from local statev2.sqlite
   watch       Run optional live companion watcher (reads local statev2.sqlite for exact tool,
-              subagent count, turn-complete celebration, idle sleep, and usage-limit sleep)
+              exact subagent count + swarm overflow badge, turn-complete celebration, and sleep)
   uninstall   Revert T3 Code to the stock theme and remove the installed theme file
 
 THEME & WARDROBE OPTIONS (install, build, preview)
@@ -40,6 +41,8 @@ THEME & WARDROBE OPTIONS (install, build, preview)
   --size <50-200>         Clawd display scale percent (default: 100)
   --position <side>       right | left | center above the composer (default: right)
   --scale <1|2>           Sprite raster precision: 2=half-pixel sharp (default), 1=compact
+  --max-minis <1-4>       Max visible helper minis before overflow management kicks in (default: 4)
+  --overflow <mode>       How >max-minis subagents are shown: ${MINIS_OVERFLOW_MODES.join(' | ')} (default: swarm)
   --no-minis              Hide helper mini Clawds
   --out <path>            Output file or directory path (build / preview)
   --base-dir <path>       Explicit T3 Code data dir (equivalent to T3CODE_HOME)
@@ -108,6 +111,8 @@ function buildOptionsFromCli(opts, presetOverride) {
     position: opts.position ?? 'right',
     scale: opts.scale !== undefined ? Number(opts.scale) : undefined,
     showMinis: !opts['no-minis'],
+    ...(opts['max-minis'] !== undefined ? { maxMinis: Number(opts['max-minis']) } : {}),
+    ...(opts.overflow !== undefined ? { overflowMode: opts.overflow } : {}),
     ...(opts.idle !== undefined ? { idle: opts.idle } : {}),
     ...(opts.fx !== undefined ? { fx: opts.fx } : {}),
     ...(opts.crew !== undefined ? { crew: opts.crew } : {}),
@@ -311,6 +316,41 @@ export async function runCli(argv = process.argv.slice(2)) {
     return
   }
 
+  if (command === 'subagents') {
+    const snap = await readSubagentsSnapshot({ baseDir: opts['base-dir'] })
+    const maxMinis = opts['max-minis'] !== undefined ? Number(opts['max-minis']) : MAX_MINIS
+    const overflowMode = opts.overflow ?? 'swarm'
+    const display = computeSubagentDisplay({ activeCount: snap.activeCount, maxMinis, overflowMode })
+    if (opts.json) {
+      console.log(JSON.stringify({ ...snap, display }, null, 2))
+      return
+    }
+    if (!snap.available) {
+      console.log(snap.reason)
+      return
+    }
+    console.log(
+      `Active subagents: ${snap.activeCount} (running=${snap.counts.running}, waiting=${snap.counts.waiting}, queued=${snap.counts.pending})`,
+    )
+    console.log(
+      `On-screen display (${display.overflowMode}, max=${display.cap}): ${display.visibleMinis} mini(s)` +
+        (display.badgeText ? ` + overflow badge "${display.badgeText}"` : '') +
+        (display.useSwarmScreen ? ' + Swarm Sentinels monitor' : ''),
+    )
+    for (const group of snap.activeThreads) {
+      console.log(`\nThread "${group.title}" (${group.activeCount} active):`)
+      const visible = group.subagents.slice(0, display.cap)
+      for (const s of visible) {
+        const model = s.model ? ` [${s.model}]` : ''
+        console.log(`  - [${s.status}] ${s.title}${model}`)
+      }
+      if (group.subagents.length > display.cap) {
+        console.log(`  ... +${group.subagents.length - display.cap} more active subagents (run with --json to inspect all)`)
+      }
+    }
+    return
+  }
+
   if (command === 'watch') {
     await runWatcher({
       themeId: opts.id ?? 't3-busy-clawd',
@@ -318,6 +358,8 @@ export async function runCli(argv = process.argv.slice(2)) {
       intervalMs: opts.interval !== undefined ? Number(opts.interval) : 450,
       sleepAfterSec: opts['sleep-after'] !== undefined ? Number(opts['sleep-after']) : 300,
       checkUsage: !opts['no-usage'],
+      ...(opts['max-minis'] !== undefined ? { maxMinis: Number(opts['max-minis']) } : {}),
+      ...(opts.overflow !== undefined ? { overflowMode: opts.overflow } : {}),
       quiet: Boolean(opts.quiet),
     })
     return

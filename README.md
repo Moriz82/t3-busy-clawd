@@ -16,10 +16,10 @@ T3 Code does not have a Claude-Code-style runtime UI plugin API, so patching `ap
 
 - **One file, zero fork, zero app patching** — works on T3 Code Desktop (Linux, macOS, Windows) and Web, and survives updates.
 - **Preserves stock T3 Code colors** in both Dark and Light mode, **or ships with full Cyber Themes** (`blue-team`, `red-team`, `hacked`) and merges onto any custom theme via `--base`.
-- **Real-time pure-CSS `:has()` activity reactivity** — reacts directly to T3 Code's live timeline and composer DOM with no background process needed.
+- **Real-time pure-CSS `:has()` activity & subagent tracking** — reacts directly to T3 Code's live timeline, composer, and right-hand Subagents panel with no background process needed, showing 1-4 helper minis and automatic swarm overflow management (`5+`) via tiny laptop riders, an animated Swarm Sentinels monitor, and a compact `+N` overflow badge.
 - **Full `busy-clawd` wardrobe + 18 custom Cyber items** — dress Clawd and his 5 helper minis using **65 hats, 61 clothes, 44 accessories, 26 crews (including Blue Team SOC, Red Team Ops, and Hacked / Root Shell), 27 idle antics, and 5 computers**.
-- **Built-in GUI Settings & Wardrobe Menu (`t3-busy-clawd gui`)** — T3-Code-styled local settings UI with visual pixel-art grids, live animated composer stage, favorites, live watcher toggle, and 1-click hot-reload straight into T3 Code (works in your browser or right inside T3 Code's side-panel Browser tab).
-- **Optional live companion (`t3-busy-clawd watch`)** — watches local `statev2.sqlite` (read-only) and `t3 usage limits` for exact tool classification, exact running subagent count (1-3 minis), turn-complete celebrations, idle napping, and out-of-usage sleep mode.
+- **Built-in GUI Settings, Wardrobe & Live Subagents Tracker (`t3-busy-clawd gui`)** — T3-Code-styled local settings UI with visual pixel-art grids, live animated composer stage with 0-25 subagent simulator, live SQLite subagent tracker (with top-4 + expandable `+N more` drawers), favorites, live watcher toggle, and 1-click hot-reload straight into T3 Code (works in your browser or right inside T3 Code's side-panel Browser tab).
+- **Optional live companion (`t3-busy-clawd watch`)** — watches local `statev2.sqlite` (read-only, indexed ~4.5 ms queries) and `t3 usage limits` for exact tool classification, exact active subagent counts across nested child threads (even 50-200+ agents), exact `+N (total)` overflow badges, turn-complete celebrations, idle napping, and out-of-usage sleep mode.
 
 ## Included themes
 
@@ -66,7 +66,7 @@ node bin/t3-busy-clawd.mjs install --preset hacked
 
 ## What Clawd acts out
 
-All 15 scenes are baked at sharp 2x half-pixel precision from `samyin999/busy-clawd`:
+All 16 scenes are baked at sharp 2x half-pixel precision from `samyin999/busy-clawd`:
 
 | Scene | Triggered in T3 Code |
 | --- | --- |
@@ -76,15 +76,40 @@ All 15 scenes are baked at sharp 2x half-pixel precision from `samyin999/busy-cl
 | **Editing code** | Active file edit / write |
 | **Reading & searching** | Active file read, grep, glob, or code search |
 | **Browsing web** | Active web search or browser fetch |
-| **Writing reply** | Streaming assistant response |
+| **Writing reply** | Streaming assistant response (`[data-streaming]`) |
 | **Computer use** | Active browser/desktop computer-use tool |
-| **Subagents + Helper Minis** | Active subagents (up to 3 mini Clawds appear beside him on the left) |
-| **Compacting context** | Context compaction press animation |
-| **Waiting for approval** | Shield up while an approval, question, or secret prompt waits for you |
-| **Error / retrying** | Failed tool call / error indicator |
-| **Planning (blueprint)** | Active proposed plan |
+| **Subagents (1-4 minis)** | 1 to 4 active subagents tracked from the timeline & right-hand Subagents panel appear beside Clawd |
+| **Swarm (>4 subagents)** | 5+ active subagents cap the squad at 4 minis + tiny laptop riders, switch Clawd's screen to the orbiting Swarm Sentinels monitor, and show a compact `+N` overflow badge |
+| **Compacting context** | Active context compaction / worktree setup (`.live-activity-focus`) |
+| **Waiting for approval** | Shield up while an approval, question, secret card, or subagent attention prompt waits for you |
+| **Error / retrying** | Failed live tool call |
+| **Planning (blueprint)** | Active todo / planning tool |
 | **Celebrating done** | Hops twice when a turn finishes (`watch` mode) |
 | **Sleeping / out of usage** | Nightcap + floating Zzzs after idle timeout or when limits reach 0% (`watch` mode) |
+
+## Subagent Tracking & Managing Large Swarms (>4)
+
+![Subagent tracking and large swarm management](docs/subagents-swarm.png)
+
+`t3-busy-clawd` tracks active subagents across **both** T3 Code's inline timeline (`[data-v2-item-type="subagent"]`) and the right-hand Subagents panel (`[data-testid="thread-subagents-panel"]`), plus nested child threads via `statev2.sqlite` in `watch` and GUI modes:
+
+- **1 to 4 active subagents:** 1, 2, 3, or 4 animated mini Clawds appear beside Clawd wearing their configured crew/custom wardrobe.
+- **More than 4 active subagents (5 to 200+):** Three configurable overflow modes (`--overflow swarm|compact|badge`, `--max-minis 1-4`):
+  - **`swarm` (default):** Caps visible width at 4 minis (so narrow and split panes never overflow), adds tiny quarter-size Clawd riders perched on top of the minis' laptops, switches Clawd's monitor to the upstream Matrix-Sentinel Swarm animation, and displays a compact `+N` badge pill (`+1` .. `+8+` in pure CSS, exact `+5 (9)` / `+20 (24)` in `watch` mode).
+  - **`compact`:** Caps at 4 minis + tiny laptop riders + `+N` badge pill while keeping Clawd on his active foreground tool scene.
+  - **`badge`:** Shows 1 captain mini + `×N` badge pill for ultra-minimal screens.
+- **Side-chat panes** automatically scale down (`78%`) so Clawd, minis, and the overflow badge never clip.
+- **CLI & GUI inspector:** Run `node bin/t3-busy-clawd.mjs subagents` or open the **Subagents** tab in `t3-busy-clawd gui` to monitor active & recent subagents grouped by thread with top-4 + expandable `+N more` drawers.
+
+```sh
+# Customize overflow threshold and mode
+node bin/t3-busy-clawd.mjs install --max-minis 4 --overflow swarm
+node bin/t3-busy-clawd.mjs install --overflow compact
+node bin/t3-busy-clawd.mjs install --overflow badge
+
+# Inspect live active subagents from CLI
+node bin/t3-busy-clawd.mjs subagents
+```
 
 ## GUI Settings & Wardrobe Menu
 
@@ -99,7 +124,8 @@ Open `http://127.0.0.1:4193` in your browser or directly inside **T3 Code's buil
 ![Busy Clawd Settings GUI](docs/gui.png)
 
 - **Wardrobe tab:** Visual pixel-art thumbnails for all 26 crews, 65 hats, 61 clothes, 44 accessories, and saved favorites. Filter by `Cyber`, `Blue Team`, `Red Team`, or `Hacked`, search by name, and dress Clawd or each of `Mini 1` through `Mini 5` individually.
-- **Scenes & Idles tab:** Test all 15 animations live on the composer stage, choose any of the 27 idle antics, and switch between all 5 computer styles.
+- **Subagents tab:** Configure `Max Visible Minis (1-4)` and `>4 Overflow Mode` (`Swarm + Badge`, `Compact Stack`, or `Badge Only`), test `0-25` subagents live on the pinned composer stage, and monitor active & recent subagents from `statev2.sqlite` grouped by thread with top-4 + expandable `+N more` drawers.
+- **Scenes & Idles tab:** Test all 16 animations live on the composer stage, choose any of the 27 idle antics, and switch between all 5 computer styles.
 - **Theme & FX tab:** Switch presets or base themes, toggle sprite FX (`blue-team`, `red-team`, `hacked`), adjust size (`60%-175%`), position (`left`/`center`/`right`), and export standalone JSONs.
 - **Live Watcher tab:** Start/stop the optional `statev2.sqlite` live companion directly from the GUI.
 

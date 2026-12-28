@@ -5088,7 +5088,19 @@ var manyFor = (done, most) => done <= EXACT ? done : EXACT + (most - EXACT) * (1
 var OPENS = 6;
 var ROLLS = 3;
 var [RUSHES, GREENS, ENDS] = [21, 33, 60];
+var LONG_AGO = -1000;
 var FRAME = 1 / 3;
+var FRESH = { t: 0, shown: 0, was: 0, since: LONG_AGO, many: 0, born: [], taken: [], open: 0 };
+var settled = (swarm, done) => ({
+  ...swarm,
+  shown: done,
+  was: done,
+  since: swarm.t + LONG_AGO,
+  many: done,
+  born: Array.from({ length: Math.min(EXACT, done) }, (_, i) => swarm.born[i] ?? swarm.t + LONG_AGO),
+  taken: Array.from({ length: Math.min(EXACT, Math.max(0, done - EXACT)) }, (_, i) => swarm.taken[i] ?? swarm.t + LONG_AGO),
+  open: OPENS
+});
 var BIG = 1.5;
 var HIGH = 7 * BIG;
 var wideOf = (n) => (String(n).length * 5 - 1) * sizeFor(n);
@@ -5243,6 +5255,7 @@ var swarmScreen = (x, y, w, h, swarm, bars) => {
     coarseNumber(x, y, w, h, shown, PAPER);
   });
 };
+var swarmOf = (way, done, t = 60) => settled({ ...FRESH, run: 0, way, t }, done);
 
 // vendor/busy-clawd/hooks/trials.ts
 var isIn3 = (t, from, to) => t >= from && t < to;
@@ -6936,6 +6949,7 @@ export {
   SPARKS,
   STANDS_UP,
   STILL_PAGE,
+  SWARM,
   THERE_IS,
   WARDROBE,
   WIDTH,
@@ -6959,5 +6973,6 @@ export {
   r,
   restOf,
   roundAt,
+  swarmOf,
   within
 };

@@ -1,15 +1,19 @@
-import { FRAME_COLS, MAX_MINIS, SCENE_ROWS } from './sprites.mjs'
-import { HEIGHT, HELPER_WIDTH, WIDTH } from './vendor-engine.mjs'
+import { FRAME_COLS, MAX_MINIS, SCENE_ROWS, SCENE_ROW_INDEX } from './sprites.mjs'
+import { HEIGHT, WIDTH } from './vendor-engine.mjs'
 
 /**
  * Generate a self-contained HTML preview page showcasing Clawd perched on a realistic
- * T3 Code message box plus a gallery of all 15 animated scenes.
+ * T3 Code message box (including 1-4 helper minis + >4 swarm overflow badge) plus a gallery of all scenes.
  */
 export function renderPreviewHtml({ mainSheet, minisSheet, size = 100, title = 't3-busy-clawd Preview' }) {
   const scaleFactor = Math.max(50, Math.min(200, Number(size) || 100)) / 100
   const clawdW = Math.round(((WIDTH * 4) / 3) * scaleFactor)
   const clawdH = Math.round(((HEIGHT * 4) / 3) * scaleFactor)
-  const minisW = Math.round(((MAX_MINIS * HELPER_WIDTH * 4) / 3) * scaleFactor)
+  const minisW = Math.round(((minisSheet.frameWidth * 4) / 3) * scaleFactor)
+  const minisRows = minisSheet.rows ?? MAX_MINIS + 1
+  const maxMinis = minisSheet.maxMinis ?? MAX_MINIS
+  const swarmRow = minisSheet.swarmRow ?? maxMinis
+  const swarmSceneRow = SCENE_ROW_INDEX.swarm
 
   const mainUri = `data:image/png;base64,${mainSheet.png.toString('base64')}`
   const minisUri = `data:image/png;base64,${minisSheet.png.toString('base64')}`
@@ -129,13 +133,32 @@ export function renderPreviewHtml({ mainSheet, minisSheet, size = 100, title = '
     image-rendering: crisp-edges;
     background-image: url("${minisUri}");
     background-repeat: no-repeat;
-    background-size: calc(var(--minis-w) * ${FRAME_COLS}) calc(var(--clawd-h) * ${MAX_MINIS});
+    background-size: calc(var(--minis-w) * ${FRAME_COLS}) calc(var(--clawd-h) * ${minisRows});
     background-position-y: calc(var(--clawd-h) * var(--mrow, 0) * -1);
     animation: stepMinis 2400ms steps(${FRAME_COLS}, end) infinite;
     opacity: var(--minis, 0);
     transition: opacity 180ms ease-out;
     pointer-events: none;
   }
+  .composer-badge {
+    position: absolute;
+    bottom: calc(100% + 7px);
+    right: calc(14px + var(--clawd-w) + var(--minis-w) + 6px);
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 20px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--accent);
+    opacity: 0;
+    transition: opacity 180ms ease-out;
+    pointer-events: none;
+  }
+  .composer-badge.on { opacity: 1; }
   .composer-placeholder { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
   .composer-bar { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
   .send-btn { background: var(--accent); color: #fff; border: none; border-radius: 999px; width: 28px; height: 28px; font-weight: 700; }
@@ -186,14 +209,15 @@ export function renderPreviewHtml({ mainSheet, minisSheet, size = 100, title = '
     </div>
     <div style="display:flex;gap:6px;">
       <button type="button" class="pill" id="toggle-theme">Toggle Light/Dark</button>
-      <button type="button" class="pill" id="toggle-minis">Minis: 0</button>
+      <button type="button" class="pill" id="toggle-minis">Subagents: 0</button>
     </div>
   </div>
   <div class="controls" id="scene-buttons">${buttons}</div>
   <div class="mockup">
-    <div class="chat-msg"><strong>T3 Code thread</strong> — Click any activity above to preview Clawd reacting right on top of the composer box.</div>
+    <div class="chat-msg"><strong>T3 Code thread</strong> - Click any activity or cycle subagents (0 to 24) to preview 1-4 helper minis and swarm overflow management.</div>
     <div class="composer-space">
       <div class="composer-host" id="composer">
+        <span class="composer-badge" id="composer-badge"></span>
         <div class="composer-placeholder">Ask anything, @ to mention files, / for commands...</div>
         <div class="composer-bar">
           <span>t3-busy-clawd · native theme</span>
@@ -207,6 +231,7 @@ export function renderPreviewHtml({ mainSheet, minisSheet, size = 100, title = '
 </div>
 <script>
   const composer = document.getElementById('composer');
+  const badge = document.getElementById('composer-badge');
   document.getElementById('scene-buttons').addEventListener('click', e => {
     const btn = e.target.closest('button[data-row]');
     if (!btn) return;
@@ -218,13 +243,23 @@ export function renderPreviewHtml({ mainSheet, minisSheet, size = 100, title = '
   document.getElementById('toggle-theme').addEventListener('click', () => {
     document.documentElement.classList.toggle('dark');
   });
-  let minis = 0;
+  const COUNTS = [0, 1, 2, 3, 4, 6, 12, 24];
+  let idx = 0;
   const minisBtn = document.getElementById('toggle-minis');
   minisBtn.addEventListener('click', () => {
-    minis = (minis + 1) % 4;
-    minisBtn.textContent = 'Minis: ' + minis;
-    composer.style.setProperty('--minis', minis > 0 ? '1' : '0');
-    if (minis > 0) composer.style.setProperty('--mrow', String(minis - 1));
+    idx = (idx + 1) % COUNTS.length;
+    const count = COUNTS[idx];
+    minisBtn.textContent = 'Subagents: ' + count;
+    composer.style.setProperty('--minis', count > 0 ? '1' : '0');
+    if (count > ${maxMinis}) {
+      composer.style.setProperty('--mrow', '${swarmRow}');
+      composer.style.setProperty('--row', '${swarmSceneRow}');
+      badge.textContent = '+' + (count - ${maxMinis}) + ' (' + count + ')';
+      badge.classList.add('on');
+    } else {
+      if (count > 0) composer.style.setProperty('--mrow', String(count - 1));
+      badge.classList.remove('on');
+    }
   });
 </script>
 </body>

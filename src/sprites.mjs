@@ -12,6 +12,7 @@ import {
   WIDTH,
   everyoneFrom,
   frame,
+  swarmOf,
 } from './vendor-engine.mjs'
 import { encodePng, parseHexColor } from './png.mjs'
 import { registerCyberWardrobe } from './cyber-wardrobe.mjs'
@@ -87,11 +88,13 @@ export const SCENE_ROWS = [
   { id: 'done', label: 'Celebrating done', durationMs: 1800 },
   { id: 'sleep', label: 'Sleeping / out of usage', durationMs: 3200 },
   { id: 'plan', label: 'Planning (blueprint)', durationMs: 2600 },
+  { id: 'swarm', label: 'Swarm (>4 agents)', durationMs: 2200 },
 ]
 
 export const SCENE_ROW_INDEX = Object.fromEntries(SCENE_ROWS.map((s, i) => [s.id, i]))
 
-export const MAX_MINIS = 3 // 1, 2, or 3 animated mini Clawds standing to Clawd's left
+export const MAX_MINIS = 4 // Up to 4 full helper mini Clawds beside Clawd (+ swarm overflow row with tiny laptop riders)
+export const MINIS_OVERFLOW_MODES = ['swarm', 'compact', 'badge']
 
 /**
  * Resolve wardrobe options (crew preset + optional per-slot overrides) into a valid Everyone object.
@@ -427,6 +430,23 @@ function sampleSceneParts(sceneId, f, cols, { computer, outfit, idleIndex }) {
       })
     }
 
+    case 'swarm': {
+      const t = 4 + f * 3
+      const shownCount = 5 + Math.floor((f / cols) * 5) // 5..9 rolling counter with orbiting Sentinel dots
+      const swarm = swarmOf(0, shownCount, 30 + f * 3)
+      return frame(
+        'team',
+        t,
+        computer,
+        { act: 'team', t },
+        { helpers: [{ id: 1, age: 40 + f * 2, place: 0, isHidden: true }], room: 0, most: MOST_HELPERS, swarm },
+        0,
+        undefined,
+        f === 11,
+        betweenBase,
+      )
+    }
+
     default:
       throw new Error(`Unknown scene id: ${sceneId}`)
   }
@@ -477,23 +497,30 @@ export function renderMainSpriteSheet(options = {}) {
 }
 
 /**
- * Render the Helper Minis sprite sheet (rows 0..MAX_MINIS-1 = 1..3 minis standing to Clawd's left).
+ * Render the Helper Minis sprite sheet:
+ * - Rows 0..maxMinis-1: 1..maxMinis animated mini Clawds standing beside Clawd
+ * - Row maxMinis (swarm overflow row): maxMinis minis + tiny quarter-size sub-helpers perched on their laptops
  */
 export function renderMinisSpriteSheet(options = {}) {
   const scale = options.scale === 1 ? 1 : 2
   const fx = options.fx ?? 'none'
   const everyone = options.everyone ?? resolveWardrobe(options)
-  const unitW = MAX_MINIS * HELPER_WIDTH
+  const maxMinis = Math.max(1, Math.min(MAX_MINIS, Number(options.maxMinis) || MAX_MINIS))
+  const totalRows = maxMinis + 1 // 1..maxMinis + final swarm overflow row with tiny laptop riders
+  const unitW = maxMinis * HELPER_WIDTH
   const frameW = unitW * scale
   const frameH = HEIGHT * scale
   const sheetW = frameW * FRAME_COLS
-  const sheetH = frameH * MAX_MINIS
+  const sheetH = frameH * totalRows
   const rgba = new Uint8Array(sheetW * sheetH * 4)
 
-  for (let count = 1; count <= MAX_MINIS; count++) {
-    const row = count - 1
+  for (let row = 0; row < totalRows; row++) {
+    const isSwarmRow = row === maxMinis
+    const count = isSwarmRow ? maxMinis : row + 1
     for (let col = 0; col < FRAME_COLS; col++) {
       const helpers = []
+      const tiny = []
+      let tinyId = 10
       for (let i = 0; i < count; i++) {
         helpers.push({
           id: i + 1,
@@ -503,13 +530,26 @@ export function renderMinisSpriteSheet(options = {}) {
           place: i,
           isBlinking: (col + i * 5) % 16 === 11,
         })
+        if (isSwarmRow) {
+          // Seat 1-2 tiny sub-helpers on each mini's laptop to visually represent >maxMinis overflow without growing width
+          const seats = i < 2 ? [0, 1] : [i % 2]
+          for (const seat of seats) {
+            tiny.push({
+              id: tinyId++,
+              of: i + 1,
+              age: 20 + col * 3 + tinyId * 5,
+              seat,
+              isBlinking: (col + tinyId * 3) % 16 === 9,
+            })
+          }
+        }
       }
       const allParts = frame(
         'idle',
         col * 2,
         0,
         undefined,
-        { helpers, room: MAX_MINIS, most: MOST_HELPERS },
+        { helpers, tiny, room: maxMinis, most: MOST_HELPERS },
         0,
         undefined,
         false,
@@ -529,7 +569,9 @@ export function renderMinisSpriteSheet(options = {}) {
     pixelWidth: sheetW,
     pixelHeight: sheetH,
     cols: FRAME_COLS,
-    rows: MAX_MINIS,
+    rows: totalRows,
+    maxMinis,
+    swarmRow: maxMinis,
     scale,
     fx,
   }

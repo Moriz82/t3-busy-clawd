@@ -15,7 +15,7 @@ import {
   buildTheme,
   patchThemeLiveOverride,
 } from '../src/theme.mjs'
-import { classifyToolName, mapTurnItemToScene } from '../src/watch.mjs'
+import { classifyToolName, computeSubagentDisplay, mapTurnItemToScene } from '../src/watch.mjs'
 
 // T3 Code server's exact remote-CSS rejection regexes (from environmentTheme.mjs)
 const FORBIDDEN_IMAGE_SET = /image-set\(|\bsrc\(/i
@@ -46,9 +46,10 @@ test('sprite renderer generates expected sheet dimensions for all scenes and min
   assert.ok(main.png.length > 5000 && main.png.length < 40000)
 
   const minis = renderMinisSpriteSheet({ scale: 2 })
-  assert.equal(minis.rows, MAX_MINIS)
+  assert.equal(minis.rows, MAX_MINIS + 1)
+  assert.equal(minis.swarmRow, MAX_MINIS)
   assert.equal(minis.pixelWidth, 38 * MAX_MINIS * 2 * FRAME_COLS)
-  assert.ok(minis.png.length > 1000 && minis.png.length < 15000)
+  assert.ok(minis.png.length > 2000 && minis.png.length < 25000)
 })
 
 test('buildTheme satisfies all T3 Code theme schema and CSS sandbox constraints', () => {
@@ -69,7 +70,7 @@ test('buildTheme merges custom base theme and auto-falls back to scale=1 when ba
   const dir = mkdtempSync(join(tmpdir(), 't3bc-test-'))
   try {
     const customPath = join(dir, 'custom.json')
-    const bigCss = '/* pad */' + 'a{color:inherit}'.repeat(4000) // ~60KB
+    const bigCss = '/* pad */' + 'a{color:inherit}'.repeat(2800) // ~45KB (overflows scale=2, fits scale=1)
     writeFileSync(
       customPath,
       JSON.stringify({
@@ -108,11 +109,24 @@ test('patchThemeLiveOverride cleanly injects and clears live watcher overrides',
   const patched = patchThemeLiveOverride(theme, { scene: 'command', minis: 2 })
   assert.ok(patched.css.includes('--t3bc-row:2!important'))
   assert.ok(patched.css.includes('--t3bc-mrow:1!important'))
+  assert.ok(patched.css.includes('--t3bc-badge:0!important'))
   assert.ok(patched.css.includes(LIVE_MARKER_START))
   assert.ok(patched.css.includes(LIVE_MARKER_END))
 
-  const restored = patchThemeLiveOverride(patched, null)
+  const swarmPatched = patchThemeLiveOverride(theme, {
+    scene: 'swarm',
+    activeSubagents: 9,
+    maxMinis: 4,
+    swarmRow: true,
+    badgeText: '+5 (9)',
+  })
+  assert.ok(swarmPatched.css.includes('--t3bc-mrow:4!important'))
+  assert.ok(swarmPatched.css.includes('--t3bc-badge:1!important'))
+  assert.ok(swarmPatched.css.includes('--t3bc-badge-text:"+5 (9)"!important'))
+
+  const restored = patchThemeLiveOverride(swarmPatched, null)
   assert.equal(restored.css.includes('--t3bc-row:2!important'), false)
+  assert.equal(restored.css.includes('+5 (9)'), false)
   assert.equal(restored.css, theme.css)
 })
 
@@ -208,22 +222,81 @@ test('GUI settings server serves catalog, thumbnails, live preview, and theme ex
       }),
     }).then(r => r.json())
     assert.ok(prevRes.mainBase64.length > 1000)
+    assert.equal(prevRes.mainRows, SCENE_ROWS.length)
+    assert.equal(prevRes.minisRows, MAX_MINIS + 1)
+    assert.equal(prevRes.swarmRow, MAX_MINIS)
     assert.ok(prevRes.stats.cssLength <= T3_THEME_CSS_MAX_CHARS)
+
+    const subRes = await fetch(gui.url + '/api/subagents').then(r => r.json())
+    assert.equal(typeof subRes.activeCount, 'number')
+    assert.ok(subRes.display && typeof subRes.display.cap === 'number')
   } finally {
     await gui.close()
   }
 })
 
-test('reactive CSS targets [data-chat-canvas] with equal-specificity :where() state rules', () => {
+test('computeSubagentDisplay manages 1-4 minis and >4 swarm/compact/badge overflow cleanly', () => {
+  const d0 = computeSubagentDisplay({ activeCount: 0, maxMinis: 4, overflowMode: 'swarm' })
+  assert.equal(d0.visibleMinis, 0)
+  assert.equal(d0.isOverflow, false)
+  assert.equal(d0.badgeText, '')
+
+  const d4 = computeSubagentDisplay({ activeCount: 4, maxMinis: 4, overflowMode: 'swarm' })
+  assert.equal(d4.visibleMinis, 4)
+  assert.equal(d4.isOverflow, false)
+  assert.equal(d4.swarmRow, false)
+  assert.equal(d4.badgeText, '')
+
+  const d9 = computeSubagentDisplay({ activeCount: 9, maxMinis: 4, overflowMode: 'swarm' })
+  assert.equal(d9.visibleMinis, 4)
+  assert.equal(d9.overflowCount, 5)
+  assert.equal(d9.isOverflow, true)
+  assert.equal(d9.swarmRow, true)
+  assert.equal(d9.useSwarmScreen, true)
+  assert.equal(d9.badgeText, '+5 (9)')
+
+  const dCompact = computeSubagentDisplay({ activeCount: 12, maxMinis: 4, overflowMode: 'compact' })
+  assert.equal(dCompact.swarmRow, true)
+  assert.equal(dCompact.useSwarmScreen, false)
+  assert.equal(dCompact.badgeText, '+8 (12)')
+
+  const dBadge = computeSubagentDisplay({ activeCount: 7, maxMinis: 4, overflowMode: 'badge' })
+  assert.equal(dBadge.cap, 1)
+  assert.equal(dBadge.visibleMinis, 1)
+  assert.equal(dBadge.swarmRow, false)
+  assert.equal(dBadge.badgeText, '×7')
+})
+
+test('reactive CSS targets [data-chat-canvas] with equal-specificity :where() state rules and zero nested :has()', () => {
   const { theme } = buildTheme({ scale: 1 })
   assert.ok(theme.css.includes(':where([data-chat-canvas],[data-side-chat-pane]):where('))
   assert.equal(theme.css.includes(':is([data-workspace-area="conversation"],[data-side-chat-pane])'), false)
   assert.ok(theme.css.includes('[data-streaming]'))
   assert.ok(theme.css.includes('svg.lucide-code-xml'))
-  assert.ok(theme.css.includes('div:has(>div>.live-tool-shine)'))
+  assert.ok(theme.css.includes('[data-timeline-row-kind="work-live"] .live-tool-shine'))
   assert.ok(theme.css.includes('[data-timeline-row-kind="working"] .live-activity-focus'))
+  assert.ok(theme.css.includes('[data-testid="thread-subagents-panel"]'))
   // Ensure no broken virtualizer :last-child / :last-of-type selectors on timeline rows
   assert.equal(theme.css.includes('[data-timeline-row-kind="message"][data-message-role="assistant"]:last-child'), false)
   assert.equal(theme.css.includes('[data-timeline-row-kind="work"]:last-of-type'), false)
   assert.equal(theme.css.includes('[data-timeline-row-kind="context-compaction"]:last-child'), false)
+
+  // CSS Selectors Level 4 forbids :has() nested inside :has()
+  let idx = 0
+  while ((idx = theme.css.indexOf(':has(', idx)) !== -1) {
+    let depth = 0
+    let inner = ''
+    let j = idx + 4
+    for (; j < theme.css.length; j++) {
+      const ch = theme.css[j]
+      if (ch === '(') depth++
+      else if (ch === ')') {
+        depth--
+        if (depth === 0) break
+      }
+      inner += ch
+    }
+    assert.equal(inner.includes(':has('), false, `Found invalid nested :has(): ${inner.slice(0, 120)}`)
+    idx = j + 1
+  }
 })

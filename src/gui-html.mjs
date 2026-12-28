@@ -261,7 +261,7 @@ export function renderGuiHtml() {
     image-rendering: crisp-edges;
     background-image: var(--main-url);
     background-repeat: no-repeat;
-    background-size: calc(var(--prev-w, 128px) * 16) calc(var(--prev-h, 64px) * 15);
+    background-size: calc(var(--prev-w, 128px) * 16) calc(var(--prev-h, 64px) * var(--prev-rows, 16));
     background-position-y: calc(var(--prev-h, 64px) * var(--prev-row, 0) * -1);
     animation: prevMain var(--prev-dur, 3200ms) steps(16, end) infinite;
     pointer-events: none;
@@ -273,13 +273,13 @@ export function renderGuiHtml() {
     position: absolute;
     bottom: 100%;
     right: calc(14px + var(--prev-w, 128px));
-    width: var(--prev-mw, 152px);
+    width: var(--prev-mw, 203px);
     height: var(--prev-h, 64px);
     image-rendering: pixelated;
     image-rendering: crisp-edges;
     background-image: var(--minis-url);
     background-repeat: no-repeat;
-    background-size: calc(var(--prev-mw, 152px) * 16) calc(var(--prev-h, 64px) * 3);
+    background-size: calc(var(--prev-mw, 203px) * 16) calc(var(--prev-h, 64px) * var(--prev-mrows, 5));
     background-position-y: calc(var(--prev-h, 64px) * var(--prev-mrow, 0) * -1);
     animation: prevMinis 2400ms steps(16, end) infinite;
     opacity: var(--prev-minis, 0);
@@ -287,9 +287,95 @@ export function renderGuiHtml() {
     pointer-events: none;
   }
   .composer-mock.pos-left::after { left: calc(14px + var(--prev-w, 128px)); right: auto; }
-  .composer-mock.pos-center::after { left: calc(50% - var(--prev-w, 128px) / 2 - var(--prev-mw, 152px)); right: auto; }
+  .composer-mock.pos-center::after { left: calc(50% - var(--prev-w, 128px) / 2 - var(--prev-mw, 203px)); right: auto; }
+  .composer-badge {
+    position: absolute;
+    bottom: calc(100% + 7px);
+    right: calc(14px + var(--prev-w, 128px) + var(--prev-mw, 203px) + 6px);
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    background: var(--stage-surface, #111114);
+    color: var(--text);
+    border: 1px solid var(--stage-accent, #346bf1);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+    opacity: 0;
+    transition: opacity 160ms;
+    pointer-events: none;
+  }
+  .composer-badge.on { opacity: 1; }
+  .composer-mock.pos-left .composer-badge { left: calc(14px + var(--prev-w, 128px) + var(--prev-mw, 203px) + 6px); right: auto; }
+  .composer-mock.pos-center .composer-badge { left: calc(50% - var(--prev-w, 128px) / 2 - var(--prev-mw, 203px) - 6px); right: auto; transform: translateX(-100%); }
+  .composer-badge.fx-hacked { background: rgba(3,14,6,0.94); color: #00ff66; border-color: rgba(0,255,102,0.55); box-shadow: 0 0 8px rgba(0,255,102,0.28); }
+  .composer-badge.fx-blue-team { background: rgba(7,16,32,0.94); color: #38bdf8; border-color: rgba(56,189,248,0.5); box-shadow: 0 0 8px rgba(56,189,248,0.24); }
+  .composer-badge.fx-red-team { background: rgba(22,7,13,0.94); color: #fb7185; border-color: rgba(244,63,94,0.5); box-shadow: 0 0 8px rgba(244,63,94,0.24); }
   @keyframes prevMain { from { background-position-x: 0; } to { background-position-x: calc(var(--prev-w, 128px) * -16); } }
-  @keyframes prevMinis { from { background-position-x: 0; } to { background-position-x: calc(var(--prev-mw, 152px) * -16); } }
+  @keyframes prevMinis { from { background-position-x: 0; } to { background-position-x: calc(var(--prev-mw, 203px) * -16); } }
+
+  /* Subagent Live Tracker */
+  .stat-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .stat-box {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    padding: 10px 12px;
+  }
+  .stat-val { font-size: 18px; font-weight: 700; font-family: ui-monospace, monospace; line-height: 1.2; }
+  .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .sub-thread {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .sub-thread-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .sub-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .sub-row:last-child { border-bottom: none; }
+  .sub-dot { width: 8px; height: 8px; border-radius: 999px; flex: 0 0 8px; background: #64748b; }
+  .sub-dot.running { background: #38bdf8; box-shadow: 0 0 6px rgba(56,189,248,0.7); }
+  .sub-dot.waiting, .sub-dot.pending { background: #60a5fa; }
+  .sub-dot.completed { background: #22c55e; }
+  .sub-dot.failed { background: #f43f5e; }
+  .sub-main { flex: 1; min-width: 0; }
+  .sub-title { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub-meta { font-size: 11px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+  .sub-more-btn {
+    width: 100%;
+    border: none;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--accent);
+    padding: 7px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+  }
+  .sub-more-btn:hover { background: var(--surface-2); }
 
   .composer-mock-text { color: var(--stage-muted, #81818a); font-size: 13px; margin-bottom: 10px; }
   .composer-mock-foot { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--stage-muted, #81818a); }
@@ -455,7 +541,8 @@ export function renderGuiHtml() {
     </div>
     <div class="rail-section">Customize</div>
     <button class="nav-btn active" data-panel="wardrobe"><span>Wardrobe</span><span class="nav-pill" id="pill-wardrobe">...</span></button>
-    <button class="nav-btn" data-panel="scenes"><span>Scenes &amp; Idles</span><span class="nav-pill">15</span></button>
+    <button class="nav-btn" data-panel="subagents"><span>Subagents</span><span class="nav-pill" id="pill-subagents">0</span></button>
+    <button class="nav-btn" data-panel="scenes"><span>Scenes &amp; Idles</span><span class="nav-pill">16</span></button>
     <button class="nav-btn" data-panel="theme"><span>Theme &amp; FX</span><span class="nav-pill" id="pill-theme">stock</span></button>
     <div class="rail-section">Live Sync</div>
     <button class="nav-btn" data-panel="watcher"><span>Live Watcher</span><span class="nav-pill" id="pill-watcher">off</span></button>
@@ -485,12 +572,13 @@ export function renderGuiHtml() {
           <div class="stage-bar">
             <div class="stage-pills" id="stage-scenes"></div>
             <div class="stage-pills">
-              <button class="chip" id="btn-stage-minis">Minis: 3</button>
+              <button class="chip" id="btn-stage-minis">Subagents: 3</button>
               <button class="chip" id="btn-clear-look">Undress</button>
             </div>
           </div>
           <div class="composer-space">
             <div class="composer-mock" id="composer-mock">
+              <span class="composer-badge" id="composer-badge"></span>
               <div class="composer-mock-text">Ask anything, @ to mention files, / for commands...</div>
               <div class="composer-mock-foot">
                 <span id="stage-caption">Busy Clawd · Live Preview</span>
@@ -543,6 +631,75 @@ export function renderGuiHtml() {
           </div>
         </section>
 
+        <!-- PANEL: SUBAGENTS & SWARM -->
+        <section class="panel" id="panel-subagents">
+          <div class="section-card">
+            <div class="row-between">
+              <div>
+                <h2 class="section-title">On-Screen Subagent &amp; Swarm Management (&gt;4)</h2>
+                <p class="section-desc">Track active subagents beside Clawd and keep large swarms (5 to 200+ agents) clean and readable on screen.</p>
+              </div>
+              <div class="tabs" id="sim-sub-btns">
+                <button class="chip" data-sim="0">0</button>
+                <button class="chip" data-sim="2">2</button>
+                <button class="chip" data-sim="4">4</button>
+                <button class="chip" data-sim="6">6 (+2)</button>
+                <button class="chip" data-sim="12">12 (+8)</button>
+                <button class="chip" data-sim="24">24 (+20)</button>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="sel-max-minis">Max Visible Minis on Composer</label>
+                <select id="sel-max-minis">
+                  <option value="4">4 minis (default, switches to overflow at 5+)</option>
+                  <option value="3">3 minis (overflow at 4+)</option>
+                  <option value="2">2 minis (overflow at 3+)</option>
+                  <option value="1">1 mini (overflow at 2+)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="sel-overflow">When Subagents Exceed Max (&gt;4)</label>
+                <select id="sel-overflow">
+                  <option value="swarm">Swarm + Badge (4 minis + laptop riders + Swarm screen + +N pill)</option>
+                  <option value="compact">Compact Stack (4 minis + laptop riders + +N pill, keep tool screen)</option>
+                  <option value="badge">Badge Only (1 captain mini + ×N count pill)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="rng-sim-subs">Preview Subagents: <strong id="lbl-sim-subs">3</strong></label>
+                <input id="rng-sim-subs" type="range" min="0" max="25" step="1" value="3" />
+              </div>
+            </div>
+          </div>
+
+          <div class="section-card">
+            <div class="row-between">
+              <div>
+                <h2 class="section-title">Live Subagent Tracker (T3 Code statev2.sqlite)</h2>
+                <p class="section-desc" id="sub-display-summary">Scanning active &amp; recent subagents...</p>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <div class="tabs" id="sub-filter-tabs">
+                  <button class="chip active" data-sf="active">Active</button>
+                  <button class="chip" data-sf="recent">Recent (30m)</button>
+                  <button class="chip" data-sf="failed">Failed</button>
+                </div>
+                <input class="search-input" id="sub-search" type="search" placeholder="Filter subagents..." />
+                <button class="btn" id="btn-refresh-subs">Refresh</button>
+              </div>
+            </div>
+            <div class="stat-strip" id="sub-stats">
+              <div class="stat-box"><div class="stat-val" id="st-active">0</div><div class="stat-lbl">Active Now</div></div>
+              <div class="stat-box"><div class="stat-val" id="st-running">0</div><div class="stat-lbl">Running</div></div>
+              <div class="stat-box"><div class="stat-val" id="st-waiting">0</div><div class="stat-lbl">Waiting / Queued</div></div>
+              <div class="stat-box"><div class="stat-val" id="st-done">0</div><div class="stat-lbl">Completed (30m)</div></div>
+              <div class="stat-box"><div class="stat-val" id="st-failed">0</div><div class="stat-lbl">Failed (30m)</div></div>
+            </div>
+            <div id="sub-tracker-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+          </div>
+        </section>
+
         <!-- PANEL: SCENES & IDLES -->
         <section class="panel" id="panel-scenes">
           <div class="section-card">
@@ -560,7 +717,7 @@ export function renderGuiHtml() {
               <div class="field">
                 <label>Helper Minis (Subagents)</label>
                 <label class="toggle-label" style="margin-top:6px;">
-                  <input type="checkbox" id="chk-show-minis" checked /> Show up to 3 mini Clawds beside him
+                  <input type="checkbox" id="chk-show-minis" checked /> Show up to 4 mini Clawds + overflow badge (&gt;4)
                 </label>
               </div>
             </div>
@@ -659,12 +816,18 @@ const state = {
   cat: 'all',
   search: '',
   stageScene: 2, // default preview: command
-  stageMinis: 3,
+  stageSubagents: 3,
+  previewMeta: { mainRows: 16, minisRows: 5, minisFrameWidth: 152, swarmRow: 4 },
   previewTimer: null,
-  watcher: { running: false, scene: null, minis: 0 },
+  watcher: { running: false, scene: null, minis: 0, activeSubagents: 0, badgeText: '' },
+  subFilter: 'active',
+  subSearch: '',
+  subExpandedThreads: {},
+  subSnapshot: null,
 };
 
-const QUICK_SCENES = ['idle', 'think', 'command', 'code', 'web', 'team', 'compact', 'shielded', 'done', 'sleep'];
+const QUICK_SCENES = ['idle', 'think', 'command', 'code', 'web', 'team', 'swarm', 'compact', 'shielded', 'done', 'sleep'];
+const STAGE_SUB_STEPS = [0, 1, 2, 3, 4, 6, 12, 24];
 const PRESET_SWATCHES = {
   default: ['#000000', '#111111', '#346bf1', '#d97757'],
   'blue-team': ['#050a14', '#0c1629', '#38bdf8', '#2563eb'],
@@ -717,17 +880,50 @@ function updateStagePalette() {
   stage.classList.toggle('scanlines', Boolean(c.scanlines));
 
   const factor = (Number(state.config.size) || 100) / 100;
+  const meta = state.previewMeta;
+  const minisW = Math.round(((meta.minisFrameWidth * 4) / 3) * factor);
   mock.style.setProperty('--prev-w', Math.round(128 * factor) + 'px');
   mock.style.setProperty('--prev-h', Math.round(64 * factor) + 'px');
-  mock.style.setProperty('--prev-mw', Math.round(152 * factor) + 'px');
+  mock.style.setProperty('--prev-mw', minisW + 'px');
+  mock.style.setProperty('--prev-rows', String(meta.mainRows || 16));
+  mock.style.setProperty('--prev-mrows', String(meta.minisRows || 5));
   mock.classList.remove('pos-left', 'pos-center');
   if (state.config.position === 'left') mock.classList.add('pos-left');
   if (state.config.position === 'center') mock.classList.add('pos-center');
 
-  const showM = state.config.showMinis && state.stageMinis > 0;
-  mock.style.setProperty('--prev-minis', showM ? '1' : '0');
-  mock.style.setProperty('--prev-mrow', String(Math.max(0, state.stageMinis - 1)));
-  document.getElementById('btn-stage-minis').textContent = 'Minis: ' + (state.config.showMinis ? state.stageMinis : 'off');
+  const count = state.config.showMinis ? Math.max(0, Number(state.stageSubagents) || 0) : 0;
+  const overflowMode = state.config.overflowMode || 'swarm';
+  const cap = overflowMode === 'badge' ? 1 : Math.max(1, Math.min(4, Number(state.config.maxMinis) || 4));
+  const isOverflow = count > cap;
+  const mrow = isOverflow
+    ? (overflowMode === 'badge' ? 0 : (meta.swarmRow ?? cap))
+    : Math.max(0, Math.min(cap - 1, count - 1));
+
+  mock.style.setProperty('--prev-minis', count > 0 ? '1' : '0');
+  mock.style.setProperty('--prev-mrow', String(mrow));
+
+  const badgeEl = document.getElementById('composer-badge');
+  badgeEl.className = 'composer-badge' + (state.config.fx && state.config.fx !== 'none' ? ' fx-' + state.config.fx : '');
+  if (isOverflow) {
+    badgeEl.textContent = overflowMode === 'badge' ? '×' + count : '+' + (count - cap) + ' (' + count + ')';
+    badgeEl.classList.add('on');
+  } else {
+    badgeEl.textContent = '';
+  }
+
+  const swarmIdx = state.catalog ? state.catalog.scenes.findIndex(s => s.id === 'swarm') : -1;
+  if (isOverflow && overflowMode === 'swarm' && swarmIdx >= 0) {
+    mock.style.setProperty('--prev-row', String(swarmIdx));
+    mock.style.setProperty('--prev-dur', '2200ms');
+  } else if (state.catalog && state.catalog.scenes[state.stageScene]) {
+    mock.style.setProperty('--prev-row', String(state.stageScene));
+    mock.style.setProperty('--prev-dur', state.catalog.scenes[state.stageScene].durationMs + 'ms');
+  }
+
+  document.getElementById('btn-stage-minis').textContent =
+    'Subagents: ' + (!state.config.showMinis ? 'off' : isOverflow ? count + ' (' + badgeEl.textContent + ')' : count);
+  document.getElementById('rng-sim-subs').value = String(state.stageSubagents);
+  document.getElementById('lbl-sim-subs').textContent = String(state.stageSubagents);
   document.getElementById('pill-theme').textContent = state.config.base;
 }
 
@@ -735,9 +931,16 @@ async function refreshPreview(autoApply) {
   updateStagePalette();
   try {
     const res = await api('/api/preview', state.config);
+    state.previewMeta = {
+      mainRows: res.mainRows || 16,
+      minisRows: res.minisRows || 5,
+      minisFrameWidth: res.minisFrameWidth || 152,
+      swarmRow: res.swarmRow ?? 4,
+    };
     const mock = document.getElementById('composer-mock');
     mock.style.setProperty('--main-url', 'url("data:image/png;base64,' + res.mainBase64 + '")');
     mock.style.setProperty('--minis-url', 'url("data:image/png;base64,' + res.minisBase64 + '")');
+    updateStagePalette();
     const kb = (res.stats.cssLength / 1000).toFixed(1);
     document.getElementById('budget-label').textContent = kb + ' / 100 KB · ' + res.stats.scale + 'x';
     const look = state.config.him || {};
@@ -931,6 +1134,8 @@ function syncFormControls() {
   document.getElementById('sel-computer').value = String(state.config.computer ?? 0);
   document.getElementById('sel-idle').value = state.config.idle ?? 'default';
   document.getElementById('chk-show-minis').checked = Boolean(state.config.showMinis);
+  document.getElementById('sel-max-minis').value = String(state.config.maxMinis ?? 4);
+  document.getElementById('sel-overflow').value = state.config.overflowMode ?? 'swarm';
   document.getElementById('sel-base').value = state.config.base ?? 't3-code';
   document.getElementById('sel-fx').value = state.config.fx ?? 'none';
   document.getElementById('rng-size').value = String(state.config.size ?? 100);
@@ -942,13 +1147,124 @@ function syncFormControls() {
   document.getElementById('chk-auto-apply').checked = Boolean(state.config.autoApply);
 }
 
+function formatAge(iso) {
+  if (!iso) return '';
+  const sec = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
+  if (Number.isNaN(sec)) return '';
+  if (sec < 60) return sec + 's';
+  if (sec < 3600) return Math.floor(sec / 60) + 'm ' + (sec % 60) + 's';
+  return Math.floor(sec / 3600) + 'h ' + Math.floor((sec % 3600) / 60) + 'm';
+}
+
+function escHtml(str) {
+  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderSubagentTracker() {
+  const snap = state.subSnapshot;
+  const listEl = document.getElementById('sub-tracker-list');
+  if (!snap) return;
+  document.getElementById('pill-subagents').textContent = String(snap.activeCount || 0);
+  document.getElementById('st-active').textContent = String(snap.activeCount || 0);
+  document.getElementById('st-running').textContent = String(snap.counts?.running || 0);
+  document.getElementById('st-waiting').textContent = String((snap.counts?.waiting || 0) + (snap.counts?.pending || 0));
+  document.getElementById('st-done').textContent = String(snap.counts?.completedRecent || 0);
+  document.getElementById('st-failed').textContent = String(snap.counts?.failedRecent || 0);
+
+  const disp = snap.display || {};
+  const summaryEl = document.getElementById('sub-display-summary');
+  if (!snap.available) {
+    summaryEl.textContent = snap.reason || 'T3 Code database unavailable.';
+  } else if (snap.activeCount === 0) {
+    summaryEl.textContent = 'No active subagents right now. Showing solo Clawd on composer.';
+  } else if (disp.isOverflow) {
+    summaryEl.textContent =
+      'Swarm active (' + snap.activeCount + ' live): capping on-screen squad at ' + disp.visibleMinis +
+      ' mini(s) + overflow pill "' + disp.badgeText + '"' + (disp.useSwarmScreen ? ' + Swarm Sentinels monitor.' : '.');
+  } else {
+    summaryEl.textContent = 'Tracking ' + snap.activeCount + ' active subagent(s) -> showing ' + disp.visibleMinis + ' mini Clawd(s) beside Clawd.';
+  }
+
+  listEl.innerHTML = '';
+  const q = state.subSearch.trim().toLowerCase();
+  const matchSearch = s => !q || (s.title || '').toLowerCase().includes(q) || (s.model || '').toLowerCase().includes(q) || (s.threadTitle || '').toLowerCase().includes(q);
+  const cap = Math.max(1, Math.min(4, Number(state.config.maxMinis) || 4));
+
+  const renderRow = s => {
+    const meta = [s.status, s.model || s.driver || s.provider, s.remoteLabel ? 'on ' + s.remoteLabel : '', formatAge(s.startedAt || s.updatedAt)].filter(Boolean);
+    return '<div class="sub-row">' +
+      '<span class="sub-dot ' + escHtml(s.status) + '"></span>' +
+      '<div class="sub-main">' +
+        '<div class="sub-title">' + escHtml(s.title) + '</div>' +
+        '<div class="sub-meta">' + meta.map(m => '<span>' + escHtml(m) + '</span>').join(' · ') + '</div>' +
+      '</div>' +
+    '</div>';
+  };
+
+  if (state.subFilter === 'active') {
+    const groups = (snap.activeThreads || [])
+      .map(g => ({ ...g, subagents: g.subagents.filter(matchSearch) }))
+      .filter(g => g.subagents.length > 0);
+    if (groups.length === 0) {
+      listEl.innerHTML = '<div class="section-desc" style="padding:8px 2px;">No matching active subagents right now.</div>';
+      return;
+    }
+    for (const g of groups) {
+      const box = document.createElement('div');
+      box.className = 'sub-thread';
+      const expanded = Boolean(state.subExpandedThreads[g.threadId]);
+      const shown = expanded ? g.subagents : g.subagents.slice(0, cap);
+      const hiddenCount = g.subagents.length - shown.length;
+      const overflowTag = g.subagents.length > cap ? ' · overflow +' + (g.subagents.length - cap) : '';
+      box.innerHTML =
+        '<div class="sub-thread-head"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(g.title) + '</span>' +
+        '<span class="nav-pill">' + g.subagents.length + ' active' + overflowTag + '</span></div>' +
+        shown.map(renderRow).join('');
+      if (g.subagents.length > cap) {
+        const more = document.createElement('button');
+        more.className = 'sub-more-btn';
+        more.textContent = expanded ? 'Collapse back to top ' + cap : 'Show +' + hiddenCount + ' more active subagents (' + g.subagents.length + ' total)';
+        more.onclick = () => {
+          state.subExpandedThreads[g.threadId] = !expanded;
+          renderSubagentTracker();
+        };
+        box.appendChild(more);
+      }
+      listEl.appendChild(box);
+    }
+    return;
+  }
+
+  const pool = (snap.recentSubagents || [])
+    .filter(s => (state.subFilter === 'failed' ? s.status === 'failed' : true))
+    .filter(matchSearch);
+  if (pool.length === 0) {
+    listEl.innerHTML = '<div class="section-desc" style="padding:8px 2px;">No matching recent subagents in the last 30 minutes.</div>';
+    return;
+  }
+  const box = document.createElement('div');
+  box.className = 'sub-thread';
+  box.innerHTML = pool.map(renderRow).join('');
+  listEl.appendChild(box);
+}
+
+async function fetchSubagents() {
+  try {
+    state.subSnapshot = await api('/api/subagents');
+    renderSubagentTracker();
+  } catch {}
+}
+
 function updateWatcherUi(w) {
   state.watcher = w;
   document.getElementById('watcher-dot').classList.toggle('on', w.running);
   document.getElementById('pill-watcher').textContent = w.running ? 'live' : 'off';
   document.getElementById('btn-toggle-watcher').textContent = w.running ? 'Stop Watcher' : 'Start Watcher';
+  const subTxt = w.activeSubagents > 0
+    ? ', active subagents=' + w.activeSubagents + (w.badgeText ? ' (' + w.badgeText + ')' : '')
+    : ', subagents=0';
   document.getElementById('watcher-readout').textContent = w.running
-    ? 'Live: scene=' + (w.scene || 'idle') + ', running subagents=' + (w.minis || 0) + ' (theme: ' + (w.themeId || state.config.themeId) + ')'
+    ? 'Live: scene=' + (w.scene || 'idle') + subTxt + ' (theme: ' + (w.themeId || state.config.themeId) + ')'
     : 'Status: Stopped (standalone pure-CSS :has() mode active)';
 }
 
@@ -995,6 +1311,7 @@ async function init() {
   renderPresets();
   renderWardrobeGrid();
   await refreshPreview(false);
+  fetchSubagents();
 
   // Navigation rail
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -1004,6 +1321,7 @@ async function init() {
       btn.classList.add('active');
       document.getElementById('panel-' + btn.dataset.panel).classList.add('active');
       document.getElementById('page-title').textContent = btn.firstChild.textContent;
+      if (btn.dataset.panel === 'subagents') fetchSubagents();
     };
   });
 
@@ -1047,9 +1365,43 @@ async function init() {
   };
 
   document.getElementById('btn-stage-minis').onclick = () => {
-    state.stageMinis = (state.stageMinis + 1) % 4;
+    const curIdx = STAGE_SUB_STEPS.indexOf(state.stageSubagents);
+    state.stageSubagents = STAGE_SUB_STEPS[(curIdx + 1) % STAGE_SUB_STEPS.length];
     updateStagePalette();
   };
+  document.querySelectorAll('#sim-sub-btns .chip').forEach(btn => {
+    btn.onclick = () => {
+      state.stageSubagents = Number(btn.dataset.sim);
+      updateStagePalette();
+    };
+  });
+  document.getElementById('rng-sim-subs').oninput = e => {
+    state.stageSubagents = Number(e.target.value);
+    updateStagePalette();
+  };
+  document.getElementById('sel-max-minis').onchange = e => {
+    state.config.maxMinis = Number(e.target.value);
+    renderSubagentTracker();
+    scheduleRefresh(true);
+  };
+  document.getElementById('sel-overflow').onchange = e => {
+    state.config.overflowMode = e.target.value;
+    scheduleRefresh(true);
+  };
+  document.querySelectorAll('#sub-filter-tabs .chip').forEach(btn => {
+    btn.onclick = () => {
+      state.subFilter = btn.dataset.sf;
+      document.querySelectorAll('#sub-filter-tabs .chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      renderSubagentTracker();
+    };
+  });
+  document.getElementById('sub-search').oninput = e => {
+    state.subSearch = e.target.value;
+    renderSubagentTracker();
+  };
+  document.getElementById('btn-refresh-subs').onclick = () => fetchSubagents();
+
   document.getElementById('btn-clear-look').onclick = () => {
     if (state.who === -1) state.config.him = {};
     else state.config.minis[state.who] = {};
@@ -1105,12 +1457,15 @@ async function init() {
   };
 
   setInterval(async () => {
-    if (!state.watcher.running) return;
     try {
-      const st2 = await api('/api/state');
-      updateWatcherUi(st2.watcher);
+      const subPanelOpen = document.getElementById('panel-subagents').classList.contains('active');
+      if (subPanelOpen) await fetchSubagents();
+      if (state.watcher.running) {
+        const st2 = await api('/api/state');
+        updateWatcherUi(st2.watcher);
+      }
     } catch {}
-  }, 1500);
+  }, 2000);
 }
 
 init().catch(err => toast('Failed to initialize: ' + err.message));

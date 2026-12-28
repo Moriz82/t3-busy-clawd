@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,10 +8,16 @@ import { CYBER_ITEM_META, registerCyberWardrobe } from './cyber-wardrobe.mjs'
 import { renderGuiHtml } from './gui-html.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
 import { encodePng, parseHexColor } from './png.mjs'
-import { ALL_CREWS, CUSTOM_CREWS, MAX_MINIS, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
-import { buildTheme, patchThemeLiveOverride } from './theme.mjs'
+import { ALL_CREWS, CUSTOM_CREWS, MAX_MINIS, MINIS_OVERFLOW_MODES, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
+import { buildTheme } from './theme.mjs'
 import { COMPUTERS, HEIGHT, IDLES, MOST_HELPERS, THERE_IS, WARDROBE, WIDTH, computerAt, frame } from './vendor-engine.mjs'
-import { mapTurnItemToScene, resolveT3Binary, resolveT3UserdataDir } from './watch.mjs'
+import {
+  computeSubagentDisplay,
+  createLiveWatcherController,
+  readSubagentsSnapshot,
+  resolveT3Binary,
+  resolveT3UserdataDir,
+} from './watch.mjs'
 
 registerCyberWardrobe()
 
@@ -65,6 +71,8 @@ export function buildCatalog() {
     scenes: SCENE_ROWS,
     bases: Object.keys(BUILTIN_BASES),
     fx: SPRITE_FX,
+    overflowModes: MINIS_OVERFLOW_MODES,
+    maxMinisLimit: MAX_MINIS,
   }
 }
 
@@ -152,7 +160,7 @@ function renderCrewStripPng(crews) {
   return encodePng(sheetW, cellH, rgba)
 }
 
-function configToBuildOptions(cfg) {
+export function configToBuildOptions(cfg) {
   return {
     name: cfg.name || 'Busy Clawd',
     base: cfg.base || 't3-code',
@@ -162,6 +170,8 @@ function configToBuildOptions(cfg) {
     position: cfg.position || 'right',
     scale: Number(cfg.scale) === 1 ? 1 : 2,
     showMinis: cfg.showMinis !== false,
+    maxMinis: Math.max(1, Math.min(MAX_MINIS, Number(cfg.maxMinis) || MAX_MINIS)),
+    overflowMode: MINIS_OVERFLOW_MODES.includes(cfg.overflowMode) ? cfg.overflowMode : 'swarm',
     idle: cfg.idle || 'default',
     hat: cfg.him?.hat,
     clothes: cfg.him?.clothes,
@@ -194,136 +204,6 @@ function sendJson(res, status, data) {
   res.end(body)
 }
 
-function createEmbeddedWatcher(baseDir) {
-  let timer = null
-  let db = null
-  let state = { running: false, scene: null, minis: 0, themeId: null }
-
-  const stop = () => {
-    if (timer) clearInterval(timer)
-    timer = null
-    if (db) {
-      try {
-        db.close()
-      } catch {}
-      db = null
-    }
-    if (state.themeId) {
-      try {
-        const themePath = join(resolveT3UserdataDir(baseDir), 'themes', `${state.themeId}.json`)
-        if (existsSync(themePath)) {
-          const cur = JSON.parse(readFileSync(themePath, 'utf8'))
-          const tmp = `${themePath}.t3bc-${process.pid}.tmp`
-          writeFileSync(tmp, JSON.stringify(patchThemeLiveOverride(cur, null), null, 2) + '\n', 'utf8')
-          renameSync(tmp, themePath)
-        }
-      } catch {}
-    }
-    state = { running: false, scene: null, minis: 0, themeId: null }
-    return state
-  }
-
-  const start = async ({ themeId = 't3-busy-clawd', sleepAfterSec = 300, checkUsage = true } = {}) => {
-    stop()
-    const { DatabaseSync } = await import('node:sqlite')
-    const userdataDir = resolveT3UserdataDir(baseDir)
-    const dbPath = join(userdataDir, 'statev2.sqlite')
-    const themePath = join(userdataDir, 'themes', `${themeId}.json`)
-    if (!existsSync(dbPath)) throw new Error(`T3 Code DB not found at ${dbPath}`)
-    if (!existsSync(themePath)) throw new Error(`Theme "${themeId}" not installed yet. Click "Apply to T3 Code" first.`)
-
-    db = new DatabaseSync(dbPath, { readOnly: true })
-    const t3Bin = checkUsage ? resolveT3Binary() : null
-    const stmtRuns = db.prepare(
-      `SELECT run_id, thread_id, status, requested_at FROM orchestration_v2_projection_runs WHERE status IN ('queued','preparing','starting','running','waiting')`,
-    )
-    const stmtLive = db.prepare(
-      `SELECT type, status, payload_json FROM orchestration_v2_projection_turn_items WHERE thread_id = ? AND status IN ('pending','running','waiting') ORDER BY ordinal DESC LIMIT 1`,
-    )
-    const stmtLast = db.prepare(
-      `SELECT type, status, payload_json FROM orchestration_v2_projection_turn_items WHERE thread_id = ? ORDER BY ordinal DESC LIMIT 1`,
-    )
-    const stmtReqs = db.prepare(
-      `SELECT COUNT(*) AS n FROM orchestration_v2_projection_runtime_requests WHERE thread_id = ? AND status = 'pending'`,
-    )
-    const stmtSubs = db.prepare(
-      `SELECT COUNT(*) AS n FROM orchestration_v2_projection_subagents WHERE thread_id = ? AND status = 'running'`,
-    )
-
-    let wasActive = false
-    let celebrateUntil = 0
-    let lastActiveAt = Date.now()
-    let usageCheckedAt = 0
-    let usageExhausted = false
-    let lastSig = ''
-
-    state = { running: true, scene: 'idle', minis: 0, themeId }
-
-    const applyLive = override => {
-      const sig = JSON.stringify(override)
-      if (sig === lastSig) return
-      lastSig = sig
-      state.scene = override.scene
-      state.minis = override.minis
-      try {
-        const cur = JSON.parse(readFileSync(themePath, 'utf8'))
-        const tmp = `${themePath}.t3bc-${process.pid}.tmp`
-        writeFileSync(tmp, JSON.stringify(patchThemeLiveOverride(cur, override), null, 2) + '\n', 'utf8')
-        renameSync(tmp, themePath)
-      } catch {}
-    }
-
-    const tick = () => {
-      const now = Date.now()
-      if (checkUsage && t3Bin && now - usageCheckedAt > 60_000) {
-        usageCheckedAt = now
-        try {
-          const data = JSON.parse(execFileSync(t3Bin, ['usage', 'limits'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 4000 }))
-          const wins = (data.accounts || []).flatMap(a => a?.limits?.windows ?? [])
-          usageExhausted = wins.length > 0 && wins.every(w => typeof w.remainingPercent === 'number' && w.remainingPercent <= 0)
-        } catch {
-          usageExhausted = false
-        }
-      }
-      let activeRuns = []
-      try {
-        activeRuns = stmtRuns.all().filter(r => r.status !== 'queued')
-      } catch {
-        return
-      }
-      if (activeRuns.length > 0) {
-        activeRuns.sort((a, b) => String(b.requested_at || '').localeCompare(String(a.requested_at || '')))
-        const top = activeRuns[0]
-        wasActive = true
-        lastActiveAt = now
-        const reqs = stmtReqs.get(top.thread_id)?.n ?? 0
-        const subs = stmtSubs.get(top.thread_id)?.n ?? 0
-        const minis = Math.min(MAX_MINIS, subs)
-        if (reqs > 0) return applyLive({ scene: 'shielded', minis })
-        const item = stmtLive.get(top.thread_id) || stmtLast.get(top.thread_id)
-        let scene = mapTurnItemToScene(item)
-        if (subs > 0 && (scene === 'think' || scene === 'idle')) scene = 'team'
-        return applyLive({ scene, minis })
-      }
-      if (wasActive) {
-        wasActive = false
-        celebrateUntil = now + 3600
-      }
-      if (now < celebrateUntil) return applyLive({ scene: 'done', minis: 0 })
-      if (usageExhausted || (sleepAfterSec > 0 && now - lastActiveAt >= sleepAfterSec * 1000)) {
-        return applyLive({ scene: 'sleep', minis: 0 })
-      }
-      return applyLive({ scene: 'idle', minis: 0 })
-    }
-
-    tick()
-    timer = setInterval(tick, 450)
-    return state
-  }
-
-  return { start, stop, status: () => ({ ...state }) }
-}
-
 function openUrlInBrowser(url) {
   const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open'
   const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url]
@@ -339,7 +219,7 @@ function openUrlInBrowser(url) {
 export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openBrowser = false } = {}) {
   const catalog = buildCatalog()
   const thumbCache = new Map()
-  const watcher = createEmbeddedWatcher(baseDir)
+  const watcher = createLiveWatcherController({ baseDir })
   const html = renderGuiHtml()
 
   const getThumb = key => {
@@ -366,6 +246,16 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
       if (req.method === 'GET' && url.pathname === '/api/state') {
         return sendJson(res, 200, { config: loadConfig(), watcher: watcher.status() })
       }
+      if (req.method === 'GET' && url.pathname === '/api/subagents') {
+        const cfg = loadConfig()
+        const snap = await readSubagentsSnapshot({ baseDir })
+        const display = computeSubagentDisplay({
+          activeCount: snap.activeCount,
+          maxMinis: cfg.maxMinis,
+          overflowMode: cfg.overflowMode,
+        })
+        return sendJson(res, 200, { ...snap, display })
+      }
       if (req.method === 'GET' && url.pathname.startsWith('/api/thumbs/')) {
         const key = url.pathname.slice('/api/thumbs/'.length)
         const png = getThumb(key)
@@ -380,6 +270,10 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         return sendJson(res, 200, {
           mainBase64: mainSheet.png.toString('base64'),
           minisBase64: minisSheet.png.toString('base64'),
+          mainRows: mainSheet.rows,
+          minisRows: minisSheet.rows,
+          minisFrameWidth: minisSheet.frameWidth,
+          swarmRow: minisSheet.swarmRow,
           stats,
         })
       }
@@ -437,7 +331,16 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
       }
       if (req.method === 'POST' && url.pathname === '/api/watcher') {
         const body = await readJsonBody(req)
-        const next = body.action === 'start' ? await watcher.start(body) : watcher.stop()
+        const cfg = loadConfig()
+        const next =
+          body.action === 'start'
+            ? await watcher.start({
+                ...body,
+                maxMinis: body.maxMinis ?? cfg.maxMinis,
+                overflowMode: body.overflowMode ?? cfg.overflowMode,
+                quiet: true,
+              })
+            : watcher.stop()
         return sendJson(res, 200, next)
       }
       sendJson(res, 404, { error: 'Not found' })
