@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { startGuiServer } from './gui.mjs'
+import { prepareHotloadFrontend } from './hotload-frontend.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
 import { getPluginHookStatus, installPluginHook, launchT3WithPlugin, uninstallPluginHook } from './plugin-install.mjs'
 import { renderPreviewHtml } from './preview.mjs'
@@ -23,6 +24,8 @@ COMMANDS
                     status ticker + tokens, purple hyperspace workflows, and animations across ALL themes)
   uninstall-plugin  Remove the user-level Electron startup hook wrapper
   plugin-status     Show whether the update-proof Electron startup hook is installed
+  prepare-hotload   Stage a zero-restart Custom Frontend folder for T3 Code's built-in
+                    Command Palette -> "Custom frontend -> Configure..." (no restart, keeps agents running)
   launch            Launch T3 Code directly with the Busy Clawd plugin hook attached
   build             Generate a standalone T3 Code theme JSON file
   wardrobe          List all available presets, crews, hats, clothes, accessories, idles, and FX
@@ -261,6 +264,26 @@ export async function runCli(argv = process.argv.slice(2)) {
     console.log(`  Wrapper : ${st.paths.wrapperBin} (${st.wrapperInstalled ? 'active' : 'missing'})`)
     console.log(`  Desktop : ${st.paths.desktopOverride} (${st.desktopInstalled ? 'active' : 'missing'})`)
     console.log(`  Target  : ${st.systemBin || '(not detected)'}`)
+    return
+  }
+
+  if (command === 'prepare-hotload') {
+    const port = opts.port !== undefined ? Number(opts.port) : 4194
+    const res = prepareHotloadFrontend({
+      ...(opts.asar ? { asarPath: opts.asar } : {}),
+      ...(opts.out ? { outDir: resolve(opts.out) } : {}),
+      bridgeUrl: opts.bridge || `http://127.0.0.1:${port}`,
+    })
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2))
+      return
+    }
+    console.log(`Prepared zero-restart T3 Code Custom Frontend (${res.extractedFiles} files) at:`)
+    console.log(`  ${res.outDir}`)
+    console.log(`In T3 Code (no restart needed, running agents stay alive):`)
+    console.log(`  1. Press Ctrl+K (Command Palette) -> type "Custom frontend" -> "Configure..."`)
+    console.log(`  2. Enter folder path: ${res.outDir}`)
+    console.log(`  3. Switch back anytime via Command Palette -> "Custom frontend" -> "Restore bundled frontend".`)
     return
   }
 

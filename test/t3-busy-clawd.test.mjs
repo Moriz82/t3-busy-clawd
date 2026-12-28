@@ -9,6 +9,7 @@ import test from 'node:test'
 import { DEFAULT_QUIPS, normalizeConfig, resolveQuipPool } from '../src/config.mjs'
 import { CYBER_ITEM_META } from '../src/cyber-wardrobe.mjs'
 import { buildCatalog, startGuiServer } from '../src/gui.mjs'
+import { detectT3AsarPath, prepareHotloadFrontend } from '../src/hotload-frontend.mjs'
 import { HOOK_SCRIPT_PATH, getPluginHookStatus, installPluginHook, uninstallPluginHook } from '../src/plugin-install.mjs'
 import { encodePng } from '../src/png.mjs'
 import { FRAME_COLS, MAX_MINIS, SCENE_ROWS, renderMainSpriteSheet, renderMinisSpriteSheet, resolveWardrobe } from '../src/sprites.mjs'
@@ -380,6 +381,22 @@ test('t3-plugin-hook.cjs immediately scrubs its own --require from NODE_OPTIONS 
     },
   ).trim()
   assert.equal(JSON.parse(output), '--max-old-space-size=4096')
+})
+
+test('prepareHotloadFrontend stages T3 client assets + same-origin Busy Clawd scripts when app.asar exists', () => {
+  const asar = detectT3AsarPath()
+  if (!asar) return
+  const outDir = mkdtempSync(join(tmpdir(), 't3bc-hotload-'))
+  try {
+    const res = prepareHotloadFrontend({ asarPath: asar, outDir, bridgeUrl: 'http://127.0.0.1:4194' })
+    assert.equal(res.ok, true)
+    assert.ok(res.extractedFiles > 10)
+    assert.ok(existsSync(join(outDir, 'index.html')))
+    assert.ok(existsSync(join(outDir, 't3bc', 'vendor-engine-browser.js')))
+    assert.ok(existsSync(join(outDir, 't3bc', 't3-renderer-plugin.js')))
+  } finally {
+    rmSync(outDir, { recursive: true, force: true })
+  }
 })
 
 test('queryLiveTelemetry extracts split input/output tokens, workflows, subagents, and interactions from SQLite', () => {
