@@ -543,7 +543,7 @@ export class HyperspaceAndRainController {
     }
 
     // Draw glowing pixel mini Clawd avatars & labels at each node
-    ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace'
+    ctx.font = `600 11px ${getComputedStyle(this.stageCanvas).fontFamily}`
     ctx.textAlign = 'center'
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i]

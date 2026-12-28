@@ -21,7 +21,7 @@ import {
   buildTheme,
   patchThemeLiveOverride,
 } from '../src/theme.mjs'
-import { hyperspaceShouldRun, hyperspaceTitle, threadIdFromLocation } from '../src/renderer/scope.js'
+import { hyperspaceShouldRun, hyperspaceTitle, routeFromLocation, threadIdFromLocation } from '../src/renderer/scope.js'
 import { classifyToolName, computeSubagentDisplay, mapTurnItemToScene, queryLiveTelemetry } from '../src/watch.mjs'
 
 // T3 Code server's exact remote-CSS rejection regexes (from environmentTheme.mjs)
@@ -467,6 +467,11 @@ test('threadIdFromLocation reads the thread from hash routes (desktop) and path 
   assert.equal(threadIdFromLocation({ pathname: '/', hash: '#/' }), null)
   assert.equal(threadIdFromLocation({ pathname: '/', hash: '#/draft/d1' }), null)
   assert.equal(threadIdFromLocation({ pathname: '/', hash: '#/settings/appearance' }), null)
+})
+
+test('routeFromLocation finds the settings route on desktop and web', () => {
+  assert.equal(routeFromLocation({ pathname: '/', hash: '#/settings/appearance?x=1' }), '/settings/appearance')
+  assert.equal(routeFromLocation({ pathname: '/settings/appearance', hash: '#theme' }), '/settings/appearance')
 })
 
 test('queryLiveTelemetry never leaks other threads into the thread on screen', () => {

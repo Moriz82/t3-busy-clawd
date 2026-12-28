@@ -7,6 +7,7 @@
  * - Extra Animations & FX (all 6 toggles, Matrix Digital Rain mode, retro sound cues + test button)
  * - Plugin Hook Status (update-proof Electron startup hook install/uninstall + live watcher)
  */
+import { routeFromLocation } from './scope.js'
 
 const CLAWD_ICON_SVG = `<svg viewBox="0 0 16 16" class="size-4 shrink-0" aria-hidden="true"><rect x="2" y="4" width="12" height="8" rx="1" fill="#d97757"/><rect x="0" y="7" width="2" height="3" fill="#d97757"/><rect x="14" y="7" width="2" height="3" fill="#d97757"/><rect x="3" y="12" width="2" height="2" fill="#bf5f3e"/><rect x="6" y="12" width="2" height="2" fill="#bf5f3e"/><rect x="9" y="12" width="2" height="2" fill="#bf5f3e"/><rect x="11" y="12" width="2" height="2" fill="#bf5f3e"/><rect x="4" y="6" width="2" height="2" fill="#18181b"/><rect x="10" y="6" width="2" height="2" fill="#18181b"/></svg>`
 
@@ -25,7 +26,22 @@ function el(tag, attrs = {}, children = []) {
     if (c === null || c === undefined || c === false) continue
     node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c)
   }
+  if (attrs.type === 'range') {
+    const fill = () => node.style.setProperty('--fill', `${((node.value - node.min) / (node.max - node.min)) * 100}%`)
+    fill()
+    node.addEventListener('input', fill)
+  }
   return node
+}
+
+const onSettingsRoute = () => routeFromLocation(location).startsWith('/settings')
+
+/** A T3-style settings section: heading above a card whose children are divided rows. */
+function section(title, children) {
+  return el('section', { className: 't3bc-ns-section' }, [
+    el('h2', { className: 't3bc-ns-section-title', text: title }),
+    el('div', { className: 't3bc-ns-card' }, children),
+  ])
 }
 
 export class NativeSettingsController {
@@ -39,7 +55,7 @@ export class NativeSettingsController {
 
     this.navBtn = null
     this.panelEl = null
-    this.hiddenSibling = null
+    this.nativeActive = null
     this.active = false
     this.subtab = 'wardrobe'
     this.wardrobeSlot = 'hat'
@@ -52,19 +68,13 @@ export class NativeSettingsController {
   }
 
   openNativeTab() {
-    if (!location.pathname.startsWith('/settings')) {
-      // Find T3 Code's Settings button/link if present, otherwise navigate via history
-      const settingsLink =
-        document.querySelector('a[href*="/settings"]') ||
-        document.querySelector('button[aria-label*="Settings" i]') ||
-        document.querySelector('button[title*="Settings" i]')
-      if (settingsLink) {
-        settingsLink.click()
-        setTimeout(() => this.activateTab(), 280)
-        return
+    if (!onSettingsRoute()) {
+      if (location.hash.startsWith('#/')) {
+        location.hash = '#/settings/appearance'
+      } else {
+        history.pushState({}, '', '/settings/appearance')
+        window.dispatchEvent(new PopStateEvent('popstate'))
       }
-      history.pushState({}, '', '/settings/appearance')
-      window.dispatchEvent(new PopStateEvent('popstate'))
       setTimeout(() => this.activateTab(), 280)
       return
     }
@@ -72,7 +82,7 @@ export class NativeSettingsController {
   }
 
   scanAndMount() {
-    if (!location.pathname.startsWith('/settings')) {
+    if (!onSettingsRoute()) {
       if (this.active) this.deactivateTab()
       return
     }
@@ -142,6 +152,7 @@ export class NativeSettingsController {
     if (!parts || !parts.bodyWrap) return
 
     this.active = true
+    parts.contentCol.dataset.t3bcActive = ''
     // Highlight our nav button & unhighlight native active buttons
     const nav = document.querySelector('nav [data-settings-section="/settings/appearance"]')?.closest('nav')
     if (nav) {
@@ -149,7 +160,8 @@ export class NativeSettingsController {
         if (item.getAttribute('data-settings-section') === '/settings/busy-clawd') {
           item.setAttribute('aria-current', 'page')
           item.setAttribute('data-active', 'true')
-        } else {
+        } else if (item.hasAttribute('aria-current')) {
+          this.nativeActive = { item, dataActive: item.getAttribute('data-active') }
           item.removeAttribute('aria-current')
           item.removeAttribute('data-active')
         }
@@ -166,9 +178,8 @@ export class NativeSettingsController {
     // Hide native inner child & show our Busy Clawd panel
     for (const ch of Array.from(parts.bodyWrap.children)) {
       if (ch.id !== 't3bc-native-settings-panel') {
-        ch.dataset.t3bcPrevDisplay = ch.style.display || ''
+        ch.dataset.t3bcPrevDisplay ??= ch.style.display
         ch.style.display = 'none'
-        this.hiddenSibling = ch
       }
     }
 
@@ -191,10 +202,12 @@ export class NativeSettingsController {
     }
     if (this.panelEl) this.panelEl.style.display = 'none'
     const parts = this.findSettingsContentHost()
+    if (parts) delete parts.contentCol.dataset.t3bcActive
     if (parts?.bodyWrap) {
       for (const ch of Array.from(parts.bodyWrap.children)) {
-        if (ch.id !== 't3bc-native-settings-panel') {
-          ch.style.display = ch.dataset.t3bcPrevDisplay || ''
+        if (ch.dataset.t3bcPrevDisplay !== undefined) {
+          ch.style.display = ch.dataset.t3bcPrevDisplay
+          delete ch.dataset.t3bcPrevDisplay
         }
       }
     }
@@ -207,6 +220,12 @@ export class NativeSettingsController {
     if (btn) {
       btn.removeAttribute('aria-current')
       btn.removeAttribute('data-active')
+    }
+    if (this.nativeActive) {
+      const { item, dataActive } = this.nativeActive
+      item.setAttribute('aria-current', 'page')
+      if (dataActive !== null) item.setAttribute('data-active', dataActive)
+      this.nativeActive = null
     }
   }
 
@@ -364,18 +383,17 @@ export class NativeSettingsController {
 
     // Live interactive preview banner
     const previewCanvas = el('canvas', { className: 't3bc-ns-preview-canvas' })
-    const previewCard = el('div', { className: 't3bc-ns-card t3bc-ns-preview-card' }, [
+    const previewCard = section('Preview', [el('div', { className: 't3bc-ns-preview-card' }, [
       el('div', { className: 't3bc-ns-preview-info' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Live Plugin Renderer (100% Theme-Independent)' }),
         el('div', {
           className: 't3bc-ns-row-desc',
-          text: 'Clawd renders directly via the Busy Clawd plugin on ANY T3 Code theme without modifying or hooking into your active theme. All outfit edits apply live.',
+          text: 'Clawd works on any T3 Code theme. Outfit changes apply right away.',
         }),
         el('div', { className: 't3bc-ns-btn-row' }, [
           el('button', {
             type: 'button',
             className: 't3bc-ns-btn',
-            text: 'Use Stock T3 Code Theme',
+            text: 'Use stock T3 Code theme',
             onClick: async () => {
               const r = await fetch(`${this.bridgeUrl}/api/activate-theme`, {
                 method: 'POST',
@@ -388,24 +406,23 @@ export class NativeSettingsController {
           el('button', {
             type: 'button',
             className: 't3bc-ns-btn',
-            text: 'Clear Outfit',
+            text: 'Clear outfit',
             onClick: () => this.commitConfig(c => { c.him = {}; c.crew = '' }, { immediate: true }),
           }),
         ]),
       ]),
       previewCanvas,
-    ])
+    ])])
     wrap.appendChild(previewCard)
     this.startPreviewLoop(previewCanvas)
 
     // Optional Pure Color Themes + Matching Look (zero Clawd CSS baked into themes)
     const presets = catalog?.presets || []
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Optional T3 Color Themes + Matching Crew (No Theme Hacks)' }),
+      section('Color themes', [
         el('div', {
           className: 't3bc-ns-row-desc',
-          text: 'Switch T3 Code to a pure color palette (Matrix, Blue Team, Red Team, Hacked, or Stock) and dress Clawd to match, or keep any T3 theme you already use.',
+          text: 'Switch T3 Code to one of these palettes and dress Clawd to match, or keep the theme you already use.',
         }),
         el(
           'div',
@@ -489,8 +506,7 @@ export class NativeSettingsController {
     }
 
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Wardrobe & Outfits' }),
+      section('Wardrobe', [
         this.renderSegment(slots, this.wardrobeSlot, id => {
           this.wardrobeSlot = id
           this.renderPanel()
@@ -501,8 +517,7 @@ export class NativeSettingsController {
 
     // Placement, Size, Sprite FX, Computer Style
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Clawd Placement, Size & Desk' }),
+      section('Placement and desk', [
         el('div', { className: 't3bc-ns-field' }, [
           el('span', { className: 't3bc-ns-label', text: 'Composer position' }),
           this.renderSegment(
@@ -531,7 +546,7 @@ export class NativeSettingsController {
           el('span', { className: 't3bc-ns-label', text: 'Sprite color FX' }),
           this.renderSegment(
             [
-              { id: 'none', label: 'Natural (Terracotta)' },
+              { id: 'none', label: 'Natural' },
               { id: 'blue-team', label: 'Blue Team' },
               { id: 'red-team', label: 'Red Team' },
               { id: 'hacked', label: 'Hacked Glitch' },
@@ -559,8 +574,7 @@ export class NativeSettingsController {
     const wrap = el('div', { className: 't3bc-ns-stack' })
 
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Status Ticker & Token Counter' }),
+      section('Status ticker', [
         this.renderToggleRow(
           'Enable status ticker',
           'Shows Claude-style live status quips and token usage on all T3 Code themes.',
@@ -568,12 +582,12 @@ export class NativeSettingsController {
           v => this.commitConfig(c => { c.ticker.enabled = v }, { immediate: true }),
         ),
         el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Ticker placement (always outside the composer box)' }),
+          el('span', { className: 't3bc-ns-label', text: 'Placement' }),
           this.renderSegment(
             [
-              { id: 'top-left', label: 'Top-Left Rim (Default)' },
-              { id: 'below-bar', label: 'Below Composer (Left)' },
-              { id: 'floating-hud', label: 'Floating HUD' },
+              { id: 'top-left', label: 'Top left' },
+              { id: 'below-bar', label: 'Below composer' },
+              { id: 'floating-hud', label: 'Floating' },
               { id: 'hidden', label: 'Hidden' },
             ],
             tk.placement === 'bottom-bar' ? 'below-bar' : tk.placement || 'top-left',
@@ -657,11 +671,10 @@ export class NativeSettingsController {
     }
 
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Custom Status Quips' }),
+      section('Custom quips', [
         el('div', { className: 't3bc-ns-input-row' }, [
           input,
-          el('button', { type: 'button', className: 't3bc-ns-btn is-primary', text: 'Add Entry', onClick: addEntry }),
+          el('button', { type: 'button', className: 't3bc-ns-btn is-primary', text: 'Add', onClick: addEntry }),
         ]),
         customChips,
         this.renderToggleRow(
@@ -682,15 +695,14 @@ export class NativeSettingsController {
     const wrap = el('div', { className: 't3bc-ns-stack' })
 
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Purple Hyperspace Ultracode & Workflow Visuals' }),
+      section('Hyperspace', [
         el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Hyperspace look' }),
+          el('span', { className: 't3bc-ns-label', text: 'Look' }),
           this.renderSegment(
             [
-              { id: 'backdrop-rail', label: 'Backdrop + Slim Rail' },
-              { id: 'stage', label: 'Expandable Stage' },
-              { id: 'ribbon', label: 'Compact Ribbon' },
+              { id: 'backdrop-rail', label: 'Backdrop and rail' },
+              { id: 'stage', label: 'Stage' },
+              { id: 'ribbon', label: 'Ribbon' },
               { id: 'off', label: 'Off' },
             ],
             hyp.style || 'backdrop-rail',
@@ -698,12 +710,12 @@ export class NativeSettingsController {
           ),
         ]),
         el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'When Hyperspace activates' }),
+          el('span', { className: 't3bc-ns-label', text: 'When it appears' }),
           this.renderSegment(
             [
-              { id: 'ultracode-workflow', label: 'Ultracode & Workflows Only' },
-              { id: 'auto', label: 'Any 2+ Agents Too' },
-              { id: 'always', label: 'Always On' },
+              { id: 'ultracode-workflow', label: 'Ultracode and workflows' },
+              { id: 'auto', label: 'Any 2+ agents too' },
+              { id: 'always', label: 'Always' },
             ],
             hyp.trigger,
             v => this.commitConfig(c => { c.hyperspace.trigger = v }, { immediate: true }),
@@ -716,7 +728,7 @@ export class NativeSettingsController {
           v => this.commitConfig(c => { c.hyperspace.showInteractions = v }, { immediate: true }),
         ),
         this.renderToggleRow(
-          'Live Megacooking Preview mode',
+          'Preview',
           'Simulates a 5-agent Ultracode hyperspace workflow on your active chat so you can preview styles immediately.',
           Boolean(hyp.previewMode),
           v => {
@@ -751,8 +763,7 @@ export class NativeSettingsController {
 
     // Subagent Swarm Management
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: `Subagent Squad & Overflow (${state.totalActiveSubagents || 0} active now)` }),
+      section(`Subagents (${state.activeSubagentCount || 0} active in this thread)`, [
         this.renderToggleRow(
           'Show helper mini Clawds',
           'Spawn animated helper minis next to Clawd for active subagents.',
@@ -768,12 +779,12 @@ export class NativeSettingsController {
           ),
         ]),
         el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Overflow strategy (> max minis)' }),
+          el('span', { className: 't3bc-ns-label', text: 'When there are more agents than minis' }),
           this.renderSegment(
             [
-              { id: 'swarm', label: 'Swarm + Tiny Riders + Badge' },
-              { id: 'compact', label: 'Compact Minis + Badge' },
-              { id: 'badge', label: 'Single Mini + ×N Pill' },
+              { id: 'swarm', label: 'Swarm' },
+              { id: 'compact', label: 'Compact' },
+              { id: 'badge', label: 'Badge only' },
             ],
             cfg.overflowMode || 'swarm',
             v => this.commitConfig(c => { c.overflowMode = v }, { immediate: true }),
@@ -790,11 +801,10 @@ export class NativeSettingsController {
     const wrap = el('div', { className: 't3bc-ns-stack' })
 
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Universal Animations & Interactive FX (All Themes)' }),
+      section('Animations', [
         this.renderToggleRow(
-          'Enable live Busy Clawd overlay on ALL themes',
-          'Renders the interactive high-FPS Clawd canvas on Stock T3 Code, Ocean, Iris, Matrix, and custom themes.',
+          'Show Busy Clawd',
+          'Turns Clawd, the ticker and all effects on or off.',
           fx.enabled !== false,
           v => this.commitConfig(c => { c.effects.enabled = v }, { immediate: true }),
         ),
@@ -833,14 +843,13 @@ export class NativeSettingsController {
 
     // Matrix Digital Rain
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Matrix Digital-Rain Backdrop' }),
+      section('Matrix rain', [
         el('div', { className: 't3bc-ns-field' }, [
-          el('span', { className: 't3bc-ns-label', text: 'Digital rain mode' }),
+          el('span', { className: 't3bc-ns-label', text: 'When it appears' }),
           this.renderSegment(
             [
-              { id: 'auto', label: 'Auto (Matrix Theme)' },
-              { id: 'on', label: 'Always On (All Themes)' },
+              { id: 'auto', label: 'Matrix theme only' },
+              { id: 'on', label: 'Always' },
               { id: 'off', label: 'Off' },
             ],
             fx.matrixRain || 'auto',
@@ -863,8 +872,7 @@ export class NativeSettingsController {
 
     // Optional Retro Sound Cues
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Optional Retro Sound Cues' }),
+      section('Sounds', [
         this.renderToggleRow(
           'Enable soft chiptune sound cues',
           'Off by default. Plays gentle Web Audio retro blips on turn completion, subagent spawns, and petting.',
@@ -886,13 +894,13 @@ export class NativeSettingsController {
           el('button', {
             type: 'button',
             className: 't3bc-ns-btn',
-            text: 'Test Turn-Done Chime',
+            text: 'Test done chime',
             onClick: () => this.sound?.playForced('done', Number(fx.soundVolume ?? 0.25)),
           }),
           el('button', {
             type: 'button',
             className: 't3bc-ns-btn',
-            text: 'Test Spawn Blip',
+            text: 'Test spawn blip',
             onClick: () => this.sound?.playForced('spawn', Number(fx.soundVolume ?? 0.25)),
           }),
         ]),
@@ -915,9 +923,8 @@ export class NativeSettingsController {
     idleSelect.value = cfg.idle || 'default'
 
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Idle Antic Behavior' }),
-        idleSelect,
+      section('Idle animation', [
+        el('div', {}, [idleSelect]),
       ]),
     )
 
@@ -929,8 +936,7 @@ export class NativeSettingsController {
     const wrap = el('div', { className: 't3bc-ns-stack' })
 
     wrap.appendChild(
-      el('div', { className: 't3bc-ns-card' }, [
-        el('div', { className: 't3bc-ns-card-title', text: 'Update-Proof Electron Startup Plugin' }),
+      section('Startup plugin', [
         el('div', {
           className: 't3bc-ns-row-desc',
           text: 'Loaded via a user-level NODE_OPTIONS launcher shim. Never modifies app.asar or system packages, scrubs NODE_OPTIONS before T3 Code spawns child shells, and survives every T3 Code update.',
@@ -945,7 +951,7 @@ export class NativeSettingsController {
           el('button', {
             type: 'button',
             className: 't3bc-ns-btn is-primary',
-            text: st?.installed ? 'Reinstall Startup Hook' : 'Install Startup Hook',
+            text: st?.installed ? 'Reinstall startup hook' : 'Install startup hook',
             onClick: async () => {
               const r = await fetch(`${this.bridgeUrl}/api/plugin-hook`, {
                 method: 'POST',
@@ -961,7 +967,7 @@ export class NativeSettingsController {
           el('button', {
             type: 'button',
             className: 't3bc-ns-btn is-danger',
-            text: 'Uninstall Hook',
+            text: 'Uninstall hook',
             onClick: async () => {
               const r = await fetch(`${this.bridgeUrl}/api/plugin-hook`, {
                 method: 'POST',
@@ -991,13 +997,15 @@ export class NativeSettingsController {
     const cfg = this.getConfig()
     const catalog = this.getCatalog()
     const tabs = [
-      { id: 'wardrobe', label: 'Wardrobe & Themes' },
-      { id: 'ticker', label: 'Ticker & Quips' },
-      { id: 'hyperspace', label: 'Hyperspace & Subagents' },
-      { id: 'effects', label: 'Animations & FX' },
-      { id: 'plugin', label: 'Plugin Status' },
+      { id: 'wardrobe', label: 'Wardrobe' },
+      { id: 'ticker', label: 'Ticker' },
+      { id: 'hyperspace', label: 'Hyperspace' },
+      { id: 'effects', label: 'Animations' },
+      { id: 'plugin', label: 'Plugin' },
     ]
 
+    const old = this.panelEl.querySelector('.t3bc-ns-scroll')
+    const scrollTop = old?.dataset.subtab === this.subtab ? old.scrollTop : 0
     this.panelEl.textContent = ''
     const header = el('div', { className: 't3bc-ns-top' }, [
       el('div', { className: 't3bc-ns-tabs' }, tabs.map(t =>
@@ -1021,7 +1029,8 @@ export class NativeSettingsController {
     else if (this.subtab === 'effects') body = this.renderEffectsTab(cfg, catalog)
     else body = this.renderPluginTab()
 
-    const scroll = el('div', { className: 't3bc-ns-scroll' }, [el('div', { className: 't3bc-ns-inner' }, [body])])
+    const scroll = el('div', { className: 't3bc-ns-scroll', 'data-subtab': this.subtab }, [el('div', { className: 't3bc-ns-inner' }, [body])])
     this.panelEl.append(header, scroll)
+    scroll.scrollTop = scrollTop
   }
 }

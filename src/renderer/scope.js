@@ -2,13 +2,14 @@
 
 const NON_THREAD_ROUTES = new Set(['draft', 'settings'])
 
-/**
- * T3 Code routes threads as /<environment>/<thread> or /linked/<via>/<environment>/<thread>.
- * The desktop app keeps that route in location.hash; the web app keeps it in location.pathname.
- */
-export function threadIdFromLocation({ pathname = '', hash = '' }) {
-  const route = hash.startsWith('#/') ? hash.slice(1) : pathname
-  const parts = route.split(/[?#]/)[0].split('/').filter(Boolean)
+/** The desktop app keeps its route in location.hash; the web app keeps it in location.pathname. */
+export function routeFromLocation({ pathname = '', hash = '' }) {
+  return hash.startsWith('#/') ? hash.slice(1).split(/[?#]/)[0] : pathname
+}
+
+/** T3 Code routes threads as /<environment>/<thread> or /linked/<via>/<environment>/<thread>. */
+export function threadIdFromLocation(location) {
+  const parts = routeFromLocation(location).split('/').filter(Boolean)
   const isThread = parts[0] === 'linked' ? parts.length === 4 : parts.length === 2 && !NON_THREAD_ROUTES.has(parts[0])
   if (!isThread) return null
   try {
