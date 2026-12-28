@@ -42,6 +42,9 @@ export const HYPERSPACE_STYLES = ['backdrop-rail', 'stage', 'ribbon', 'off']
 export const HYPERSPACE_TRIGGERS = ['auto', 'ultracode-workflow', 'always']
 export const MATRIX_RAIN_MODES = ['auto', 'on', 'off']
 
+export const SUBAGENT_AVATAR_MODES = ['auto', 'lead', 'fixed']
+export const SUBAGENT_OUTFIT_MODES = ['squad', 'lead', 'none']
+
 export const DEFAULT_CONFIG = {
   themeId: 't3-busy-clawd',
   name: 'Busy Clawd',
@@ -58,6 +61,21 @@ export const DEFAULT_CONFIG = {
   showMinis: true,
   maxMinis: 4,
   overflowMode: 'swarm',
+  // Who is drawn. 'auto' follows the thread's provider and model; the maps override that per provider or model.
+  avatars: {
+    lead: 'auto',
+    providers: {}, // provider instance id or driver -> avatar id
+    models: {}, // model family ('opus', 'neon', ...) or full model id -> avatar id
+  },
+  subagents: {
+    avatarMode: 'auto', // auto = each agent's own provider and model, lead = same as the lead, fixed = avatar below
+    avatar: 'clawd',
+    outfitMode: 'squad', // squad = config.minis, lead = same as config.him, none = bare
+    size: 100, // percent of the normal helper size
+    actOut: true, // each helper shows its own current action
+    showNames: false,
+    showStatus: true,
+  },
   autoApply: true,
   favorites: [],
   ticker: {
@@ -103,6 +121,11 @@ function clampNum(v, min, max, fallback) {
   return Math.max(min, Math.min(max, n))
 }
 
+const AVATAR_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
+const avatarId = (value, fallback) => (AVATAR_ID.test(value) ? value : fallback)
+const avatarMap = raw =>
+  Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).filter(([, id]) => AVATAR_ID.test(id)).slice(0, 200))
+
 export function normalizeConfig(parsed) {
   const base = structuredClone(DEFAULT_CONFIG)
   if (!parsed || typeof parsed !== 'object') return base
@@ -110,6 +133,9 @@ export function normalizeConfig(parsed) {
   const rawTicker = parsed.ticker && typeof parsed.ticker === 'object' ? parsed.ticker : {}
   const rawHyper = parsed.hyperspace && typeof parsed.hyperspace === 'object' ? parsed.hyperspace : {}
   const rawFx = parsed.effects && typeof parsed.effects === 'object' ? parsed.effects : {}
+
+  const rawAvatars = parsed.avatars && typeof parsed.avatars === 'object' ? parsed.avatars : {}
+  const rawSubs = parsed.subagents && typeof parsed.subagents === 'object' ? parsed.subagents : {}
 
   const customQuips = Array.isArray(rawTicker.customQuips)
     ? rawTicker.customQuips
@@ -126,6 +152,20 @@ export function normalizeConfig(parsed) {
       ? [0, 1, 2, 3, 4].map(i => (parsed.minis[i] && typeof parsed.minis[i] === 'object' ? parsed.minis[i] : {}))
       : [{}, {}, {}, {}, {}],
     favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
+    avatars: {
+      lead: avatarId(rawAvatars.lead, base.avatars.lead),
+      providers: avatarMap(rawAvatars.providers),
+      models: avatarMap(rawAvatars.models),
+    },
+    subagents: {
+      avatarMode: SUBAGENT_AVATAR_MODES.includes(rawSubs.avatarMode) ? rawSubs.avatarMode : base.subagents.avatarMode,
+      avatar: avatarId(rawSubs.avatar, base.subagents.avatar),
+      outfitMode: SUBAGENT_OUTFIT_MODES.includes(rawSubs.outfitMode) ? rawSubs.outfitMode : base.subagents.outfitMode,
+      size: clampNum(rawSubs.size, 60, 140, base.subagents.size),
+      actOut: rawSubs.actOut !== false,
+      showNames: Boolean(rawSubs.showNames),
+      showStatus: rawSubs.showStatus !== false,
+    },
     ticker: {
       enabled: rawTicker.enabled !== false,
       placement:
