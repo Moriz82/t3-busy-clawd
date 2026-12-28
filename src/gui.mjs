@@ -346,6 +346,25 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         res.end(readFileSync(assetPath))
         return
       }
+      if (req.method === 'GET' && url.pathname === '/assets/hotload.js') {
+        const enginePath = resolve(__dirname, 'vendor-engine-browser.js')
+        const pluginPath = resolve(__dirname, 't3-renderer-plugin.js')
+        if (!existsSync(pluginPath)) return sendJson(res, 404, { error: 'Renderer plugin script missing' })
+        const origin = `http://${host}:${server.address().port}`
+        const engineSrc = existsSync(enginePath) ? readFileSync(enginePath, 'utf8') : ''
+        const pluginSrc = readFileSync(pluginPath, 'utf8')
+        const bundle = [
+          '/* t3-busy-clawd hot-load bundle */',
+          `window.__T3BC_BRIDGE_URL__ = ${JSON.stringify(origin)};`,
+          'if (typeof window.__T3BC_DESTROY__ === "function") { try { window.__T3BC_DESTROY__(); } catch {} }',
+          `if (!window.__T3BC_ENGINE__) {\n${engineSrc}\n}`,
+          pluginSrc,
+          'console.log("[t3-busy-clawd] Hot-loaded live plugin via " + window.__T3BC_BRIDGE_URL__);',
+        ].join('\n')
+        res.writeHead(200, { ...CORS_HEADERS, 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store' })
+        res.end(bundle)
+        return
+      }
       if (req.method === 'GET' && url.pathname === '/api/subagents') {
         const cfg = loadConfig()
         const snap = await readSubagentsSnapshot({ baseDir })

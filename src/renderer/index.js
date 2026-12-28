@@ -776,8 +776,19 @@ function detectDomSignals(pane, composerForm) {
 }
 
 function bootBusyClawdRenderer() {
-  if (typeof window === 'undefined' || window.__T3BC_PLUGIN_V1__) return
+  if (typeof window === 'undefined') return
+  if (typeof window.__T3BC_DESTROY__ === 'function') {
+    try {
+      window.__T3BC_DESTROY__()
+    } catch {}
+  }
+  if (window.__T3BC_PLUGIN_V1__) return
   window.__T3BC_PLUGIN_V1__ = true
+
+  let destroyed = false
+  let rafId = null
+  let pollTimer = null
+  let sseReconnectTimer = null
 
   const bridgeUrl = (window.__T3BC_BRIDGE_URL__ || 'http://127.0.0.1:4193').replace(/\/+$/, '')
 
@@ -915,7 +926,7 @@ function bootBusyClawdRenderer() {
       })
       sse.onerror = () => {
         try { sse.close() } catch {}
-        setTimeout(connectSse, 4000)
+        if (!destroyed) sseReconnectTimer = setTimeout(connectSse, 4000)
       }
     } catch {}
   }
@@ -924,7 +935,7 @@ function bootBusyClawdRenderer() {
   // Telemetry poller (~750ms, pauses when window hidden)
   let pollInFlight = false
   async function pollTelemetry() {
-    if (document.hidden || pollInFlight) return
+    if (destroyed || document.hidden || pollInFlight) return
     pollInFlight = true
     try {
       const tid = detectCurrentThreadId()
@@ -938,11 +949,11 @@ function bootBusyClawdRenderer() {
     pollInFlight = false
   }
   pollTelemetry()
-  setInterval(pollTelemetry, 750)
+  pollTimer = setInterval(pollTelemetry, 750)
 
   // Observe Settings sidebar mounting quickly on SPA route transitions
   const mo = new MutationObserver(() => {
-    settingsCtrl.scanAndMount()
+    if (!destroyed) settingsCtrl.scanAndMount()
   })
   mo.observe(document.body, { childList: true, subtree: true })
 
@@ -951,6 +962,7 @@ function bootBusyClawdRenderer() {
   let wasHyperspace = false
 
   function loop(nowMs) {
+    if (destroyed) return
     if (!document.hidden) {
       const pane = document.querySelector('[data-chat-canvas]') || document.querySelector('[data-side-chat-pane]')
       const composerForm = pane?.querySelector('[data-chat-composer-form="true"]') || document.querySelector('[data-chat-composer-form="true"]')
@@ -998,10 +1010,29 @@ function bootBusyClawdRenderer() {
       hyperspace.update({ pane, composerAnchor, config, state: mergedState, nowMs, reducedMotion })
       settingsCtrl.scanAndMount()
     }
-    requestAnimationFrame(loop)
+    if (!destroyed) rafId = requestAnimationFrame(loop)
   }
 
-  requestAnimationFrame(loop)
+  rafId = requestAnimationFrame(loop)
+
+  window.__T3BC_DESTROY__ = () => {
+    destroyed = true
+    if (rafId) cancelAnimationFrame(rafId)
+    if (pollTimer) clearInterval(pollTimer)
+    if (sseReconnectTimer) clearTimeout(sseReconnectTimer)
+    try { sse?.close() } catch {}
+    try { mo.disconnect() } catch {}
+    try { clawd.unmount() } catch {}
+    try { ticker.unmount() } catch {}
+    try { hyperspace.destroy() } catch {}
+    try { settingsCtrl.deactivateTab() } catch {}
+    for (const el of document.querySelectorAll('[data-t3bc-settings-nav-item="true"], #t3bc-native-settings-panel')) {
+      el.remove()
+    }
+    delete document.documentElement.dataset.t3bcPlugin
+    delete window.__T3BC_PLUGIN_V1__
+    delete window.__T3BC_DESTROY__
+  }
 
   // Expose debug/test hook for verification
   window.__T3BC_RUNTIME__ = {
@@ -1009,6 +1040,7 @@ function bootBusyClawdRenderer() {
     getState: () => mergedState,
     openSettings: () => settingsCtrl.openNativeTab(),
     pet: () => clawd.hitEl?.click(),
+    destroy: () => window.__T3BC_DESTROY__?.(),
   }
 }
 

@@ -253,6 +253,12 @@ test('GUI settings server serves catalog, thumbnails, live preview, telemetry, p
     const pluginAsset = await fetch(gui.url + '/assets/t3-renderer-plugin.js')
     assert.equal(pluginAsset.status, 200)
     assert.ok((await pluginAsset.text()).includes('__T3BC_PLUGIN_V1__'))
+
+    const hotloadAsset = await fetch(gui.url + '/assets/hotload.js')
+    assert.equal(hotloadAsset.status, 200)
+    const hotloadJs = await hotloadAsset.text()
+    assert.ok(hotloadJs.includes('__T3BC_DESTROY__'))
+    assert.ok(hotloadJs.includes(gui.url))
   } finally {
     await gui.close()
   }
