@@ -1,0 +1,221 @@
+:root {
+  color-scheme: dark;
+  --foreground: #f4f3fc;
+  --muted-foreground: #afb4ca;
+  --panel: #1b1e30;
+  --border: #34384f;
+  --accent: #30354d;
+  --ring: #9cbfff;
+  --gold: #ffcf84;
+  --mint: #81d9c4;
+  --salmon: #ff938b;
+  --lilac: #b7a5ff;
+  font: 14px/1.45 system-ui, sans-serif;
+  color: var(--foreground);
+  background: #111421;
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { width: min(1200px, 94%); margin: 0 auto; padding-block: clamp(18px, 3vh, 42px) 24px }
+h1, h2, p, ol, dl, dd { margin: 0 }
+h1 { font-size: 1.95rem; line-height: 1.2; letter-spacing: -.045em; font-weight: 700 }
+h2 { font-size: 1.23rem; letter-spacing: -.02em; font-weight: 650 }
+button, input, select { font: inherit; color: inherit; cursor: pointer; margin: 0 }
+button, select {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  background: #25293e;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-weight: 550;
+  line-height: 1.35;
+}
+button:disabled { opacity: .38; cursor: default }
+button:enabled:hover, select:hover { background: var(--accent) }
+:is(button, select, input):focus-visible, #threads label:has(:focus-visible), .timeline:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.9; flex: none }
+.symbols { display: none }
+button.icon { padding: 0; border: none; background: transparent; width: 36px; height: 36px; color: #d2d6ea }
+.icon svg { width: 20px; height: 20px }
+.sr, #threads input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap }
+
+header, .brand, .tools, nav, .mode, .log-header, footer, .transport, .key, .actions { display: flex; align-items: center }
+header, nav, .log-header, footer { justify-content: space-between; gap: 16px }
+.brand { gap: 12px }
+.moon { width: 38px; height: 38px; stroke: none }
+.brand span { border-left: 1px solid var(--border); padding-left: 14px; margin-left: 3px; color: var(--muted-foreground); font-size: 1.05rem }
+.tools { gap: 9px }
+#source { color: var(--muted-foreground); font-size: .93rem; margin-right: 9px }
+#source::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; background: var(--lilac); border-radius: 50%; vertical-align: 1px }
+nav { margin: 16px 0; border-bottom: 1px solid var(--border) }
+.mode { gap: 8px; white-space: nowrap; color: var(--muted-foreground); font-size: .93rem; margin-right: 4px }
+#threads { display: flex; gap: 16px; padding: 4px 4px 0; overflow-x: auto; scrollbar-width: thin }
+#threads label {
+  position: relative; display: flex; align-items: center; gap: 8px; padding: 9px 6px 13px; color: var(--muted-foreground);
+  font-weight: 550; border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap;
+}
+#threads label:has(:checked) { color: var(--gold); border-color: var(--gold) }
+#threads label:has(:focus-visible) { outline-offset: -2px; border-radius: 6px }
+#threads label:hover { color: white }
+#threads svg { width: 16px; height: 16px }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(335px, 30vw, 382px); gap: 20px }
+#player, #log, dialog { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; min-width: 0 }
+#office canvas { width: 100%; height: auto; display: block; image-rendering: pixelated }
+.desks { display: flex; padding: 15px 0 17px; border-bottom: 1px solid var(--border); background: #202337 }
+.desks > div { flex: 1 1 0; min-width: 0; text-align: center; padding: 0 4px; overflow-wrap: anywhere }
+.desks > div + div { border-left: 1px solid #393c54 }
+.desks strong { font-size: 1.03rem; font-weight: 640 }
+.desks small { color: var(--muted-foreground); margin-left: 8px; font-size: .86rem }
+.desks span { display: block; margin-top: 3px; font-size: .93rem; color: var(--tone, var(--muted-foreground)) }
+.work, .passed, .approved { --tone: var(--mint) }
+.done { --tone: #a5afcc }
+.retry { --tone: var(--lilac) }
+.pause { --tone: var(--gold) }
+.failed, .declined { --tone: var(--salmon) }
+
+.controls { padding: 20px 25px 17px; position: relative }
+.transport { gap: 6px; margin-left: -8px }
+#play, button.primary { background: var(--gold); color: #292032; border: 0; font-weight: 680; min-height: 40px }
+#play { min-width: 105px }
+#play:hover, button.primary:hover { background: #ffe1af }
+#restart { margin-left: 6px }
+#restart svg { width: 17px; height: 17px }
+.time { display: flex; align-items: baseline; gap: 7px; margin-left: auto; color: var(--muted-foreground); font-size: .94rem; white-space: nowrap }
+#elapsed { color: var(--foreground); font-weight: 600; font-size: 1.14rem }
+#rate { padding: 6px 8px; margin-left: 10px; font-size: .93rem }
+.timeline { position: relative; margin: 24px 0 10px; padding: 4px 0; border-radius: 3px }
+#tracks { display: grid; gap: 5px }
+.track { height: 10px; position: relative; background: #303349; border-radius: 3px; overflow: hidden }
+.track i { position: absolute; top: 0; bottom: 0; background: var(--tone); box-shadow: inset -2px 0 var(--panel) }
+.track .work { background: #5fb8ae }
+.track .done { background: #41465d }
+#scrub { position: absolute; left: -8px; top: 50%; transform: translateY(-50%); width: calc(100% + 16px); height: max(44px, 100%); opacity: 0; cursor: ew-resize; appearance: none; touch-action: pan-y }
+#scrub::-webkit-slider-thumb { appearance: none; width: 16px; height: 32px }
+#scrub::-moz-range-thumb { width: 16px; height: 32px; border: 0 }
+#head { position: absolute; top: 0; bottom: -2px; width: 3px; background: white; transform: translateX(-50%); box-shadow: 0 0 0 1px #15182aaa, 0 1px 6px #15182a }
+#head::before { content: ''; position: absolute; left: -5px; top: -8px; width: 13px; height: 12px; background: white; clip-path: polygon(0 0, 100% 0, 100% 59%, 50% 100%, 0 59%); border-radius: 3px }
+#tip { position: absolute; bottom: calc(100% + 10px); padding: 6px 9px; background: #0d101e; color: white; pointer-events: none; border: 1px solid var(--border); border-radius: 6px; font-size: .88rem; width: max-content; max-width: 100% }
+#ruler { display: flex; justify-content: space-between; font-size: .84rem; color: var(--muted-foreground) }
+.key { gap: 16px; margin-top: 14px; color: var(--muted-foreground); font-size: .86rem }
+.key span:not(:last-child)::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; background: var(--tone) }
+#length { margin-left: auto }
+.totals { display: flex; border-top: 1px solid var(--border); padding: 16px 6px }
+.totals div { flex: 1; text-align: center }
+.totals div + div { border-left: 1px solid var(--border) }
+dt { color: var(--muted-foreground); font-size: .93rem }
+dd { font-size: 1.42rem; line-height: 1.35; margin-top: 2px; font-weight: 590; letter-spacing: -.02em }
+
+#log { display: flex; flex-direction: column; min-height: 0 }
+.log-header { padding: 19px 20px 14px }
+.log-header span, footer, #empty { color: var(--muted-foreground); font-size: .92rem }
+#filters { display: flex; gap: 2px; padding: 3px; margin: 0 16px 10px; background: #121524; border-radius: 9px }
+#filters button { background: transparent; border: 0; font-size: .91rem; padding: 7px 5px; flex: 1 0 auto; color: var(--muted-foreground); font-weight: 500 }
+#filters button:hover { color: white }
+#filters button[aria-pressed=true] { background: var(--accent); color: white; font-weight: 600; border-radius: 6px }
+#entries { list-style: none; flex: 1; height: 0; padding: 0 10px; overflow: auto; position: relative; scrollbar-width: thin; scrollbar-color: #444a66 transparent; margin-bottom: 9px }
+#entries li + li { border-top: 1px solid #2a2e44 }
+#entries button { display: flex; gap: 11px; align-items: center; width: 100%; padding: 12px 10px; text-align: left; background: transparent; border: 0; line-height: 1.4; font-weight: 400 }
+#entries button:hover { background: #272b41 }
+#entries button[aria-current] { background: #2d324a; box-shadow: inset 3px 0 var(--tone) }
+#entries button:focus-visible { outline-offset: -2px }
+#entries svg { color: var(--tone); stroke-width: 2.4; background: color-mix(in srgb, var(--tone) 12%, transparent); width: 29px; height: 29px; border-radius: 50%; padding: 6px }
+#entries strong { font-weight: 580; font-size: .99rem }
+#entries small { display: block; margin-top: 3px; font-size: .88rem; color: var(--muted-foreground) }
+#entries time { color: #c4c9dc; font-size: .91rem; margin-left: auto }
+#empty { padding: 20px }
+#entries:empty { display: none }
+footer { padding: 15px 3px 0 }
+footer span:last-child { white-space: nowrap }
+dialog { color: inherit; margin: auto; padding: 24px; width: min(440px, 92vw); max-height: 90dvh; overflow: auto }
+dialog::backdrop { background: #080a16c9 }
+dialog p { color: #c6cce2; margin: 13px 0; line-height: 1.6 }
+dialog strong, kbd { color: white }
+kbd { border-radius: 3px; padding: 1px 4px; background: var(--accent); font-size: .95em }
+.actions { gap: 9px; justify-content: flex-end }
+#problem { color: var(--salmon) }
+#problem:empty { display: none }
+
+@media (min-width: 906px) {
+  #log { contain: size }
+  #entries button { padding-block: 9px }
+}
+@media (min-width: 906px) and (max-height: 820px) {
+  body { padding-block: 16px }
+  nav { margin: 7px 0 12px }
+  #threads label { padding-block: 6px 10px }
+  .desks, .totals { padding-block: 10px }
+  .controls { padding-block: 13px }
+  .timeline { margin-block: 20px 6px }
+  .key { margin-top: 9px }
+  footer { padding-top: 10px }
+}
+@media (max-width: 1050px) {
+  main { gap: 14px }
+  .controls { padding-inline: 18px }
+  .time { gap: 4px }
+  #restart, #rate { margin-left: 0 }
+}
+@media (max-width: 905px) {
+  body { max-width: 760px }
+  main { grid-template-columns: minmax(0, 1fr) }
+  #entries { height: auto; max-height: 650px; flex: auto }
+  .brand span { display: none }
+}
+@media (max-width: 660px) {
+  body { width: calc(100% - 24px); padding-top: 14px }
+  header { flex-wrap: wrap; gap: 9px }
+  .brand { gap: 7px }
+  .moon { width: 30px; height: 30px }
+  h1 { font-size: 1.55rem }
+  .tools { gap: 4px }
+  .tools button { font-size: .9rem; padding: 8px }
+  #source { position: absolute; top: 60px; left: 15px; margin: 0; font-size: .86rem }
+  .mode { position: absolute; top: 60px; right: 10px; font-size: .86rem }
+  nav { margin: 34px 0 12px }
+  #threads { gap: 8px }
+  #threads label { font-size: .94rem; padding: 9px 5px 10px; gap: 6px }
+  .desks { padding: 10px 0 12px }
+  .desks strong { font-size: .95rem }
+  .desks small { display: block; margin: 1px 0 4px; font-size: .79rem }
+  .desks span { font-size: .86rem; line-height: 1.3; min-height: 2.6em }
+  .controls { padding: 14px 16px }
+  .transport { display: grid; grid-template-columns: 1fr 2.3fr 1fr 1fr auto; margin: 0; gap: 6px }
+  .transport button, #play { width: 100%; min-width: 0; min-height: 40px }
+  #play { padding-inline: 4px; gap: 5px }
+  .time { grid-row: 2; grid-column: 1 / -1; margin: 3px auto 0 0; gap: 6px }
+  .timeline { margin-top: 14px }
+  .key { gap: 10px; font-size: .815rem; flex-wrap: wrap; margin-top: 8px }
+  #length { position: absolute; right: 16px; top: 67px; font-size: .86rem }
+  #ruler { font-size: .77rem }
+  .totals { padding: 12px 0 }
+  dt { font-size: .85rem }
+  dd { font-size: 1.24rem }
+  .log-header { padding: 14px 16px }
+  #filters { margin-inline: 12px }
+  #entries button { padding-inline: 6px; gap: 8px }
+  footer { flex-wrap: wrap; gap: 8px }
+}
+@media (max-width: 428px) {
+  #load svg { display: none }
+  header:has(#restore:not([hidden])) #restore { position: absolute; top: 53px; right: 10px; padding: 4px 10px }
+  body:has(#restore:not([hidden])) .mode { display: none }
+}
+@media (max-width: 350px) {
+  h1 { font-size: 1.3rem }
+  .brand { gap: 4px }
+  .tools button { padding-inline: 6px }
+  .moon { width: 24px }
+  #play svg { width: 14px }
+  .key { gap: 6px }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto }
+}

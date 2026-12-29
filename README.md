@@ -11,6 +11,10 @@ A pixel Clawd for [T3 Code](https://t3.codes). He sits on your message box and a
 - **Turns evil when a safeguard refuses**, horns and all, and [the chat goes red](https://github.com/Moriz82/t3-busy-clawd/wiki/Actions#a-refusal).
 - **Works on every theme** and never changes T3 Code's own files.
 
+## Night Shift
+
+Open [the offline replay](docs/night-shift.html) from disk. Watch a synthetic hour in 30 seconds, switch threads or jump to a failed test. [Controls and local JSON import](docs/NIGHT-SHIFT.md). No plugin required.
+
 ## Quick start
 
 You need the T3 Code desktop app and Node.js 22.13 or later.

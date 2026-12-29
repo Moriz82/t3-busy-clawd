@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "duration": 3600,
+  "threads": [
+    {
+      "id": 1,
+      "workers": [
+        {
+          "avatar": "astra",
+          "events": [
+            { "id": 1, "start": 0, "end": 300, "action": "plan" },
+            { "id": 2, "start": 300, "end": 900, "action": "edit" },
+            { "id": 3, "start": 900, "end": 1140, "action": "read" },
+            { "id": 4, "start": 1140, "end": 1320, "action": "wait" },
+            { "id": 5, "start": 1320, "end": 1620, "action": "build", "result": "passed" },
+            { "id": 6, "start": 1620, "end": 2280, "action": "approval", "result": "approved" },
+            { "id": 7, "start": 2280, "end": 2760, "action": "git" },
+            { "id": 8, "start": 2760, "end": 3180, "action": "checkpoint" },
+            { "id": 9, "start": 3180, "end": 3480, "action": "reply" },
+            { "id": 10, "start": 3480, "end": null, "action": "done" }
+          ]
+        },
+        {
+          "avatar": "fable",
+          "events": [
+            { "id": 1, "start": 0, "end": 180, "action": "search" },
+            { "id": 2, "start": 180, "end": 480, "action": "test", "result": "failed" },
+            { "id": 3, "start": 480, "end": 540, "action": "error" },
+            { "id": 4, "start": 540, "end": 840, "action": "edit" },
+            { "id": 5, "start": 840, "end": 1080, "action": "test", "retryOf": 2, "result": "passed" },
+            { "id": 6, "start": 1080, "end": 1500, "action": "read" },
+            { "id": 7, "start": 1500, "end": 2100, "action": "idle" },
+            { "id": 8, "start": 2100, "end": 2700, "action": "preview" },
+            { "id": 9, "start": 2700, "end": null, "action": "done" }
+          ]
+        },
+        {
+          "avatar": "neon",
+          "events": [
+            { "id": 1, "start": 0, "end": 600, "action": "read" },
+            { "id": 2, "start": 600, "end": 1200, "action": "write" },
+            { "id": 3, "start": 1200, "end": 1560, "action": "browser" },
+            { "id": 4, "start": 1560, "end": 2160, "action": "edit" },
+            { "id": 5, "start": 2160, "end": 2580, "action": "test", "result": "passed" },
+            { "id": 6, "start": 2580, "end": 3000, "action": "pr" },
+            { "id": 7, "start": 3000, "end": null, "action": "done" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "workers": [
+        {
+          "avatar": "luna",
+          "events": [
+            { "id": 1, "start": 0, "end": 360, "action": "read" },
+            { "id": 2, "start": 360, "end": 720, "action": "build", "result": "passed" },
+            { "id": 3, "start": 720, "end": 1260, "action": "preview" },
+            { "id": 4, "start": 1260, "end": 1800, "action": "idle" },
+            { "id": 5, "start": 1800, "end": 2400, "action": "edit" },
+            { "id": 6, "start": 2400, "end": 2700, "action": "build", "result": "passed" },
+            { "id": 7, "start": 2700, "end": null, "action": "approval" }
+          ]
+        },
+        {
+          "avatar": "terra",
+          "events": [
+            { "id": 1, "start": 0, "end": 420, "action": "edit" },
+            { "id": 2, "start": 420, "end": 960, "action": "test", "result": "passed" },
+            { "id": 3, "start": 960, "end": 1500, "action": "browser" },
+            { "id": 4, "start": 1500, "end": 1920, "action": "wait" },
+            { "id": 5, "start": 1920, "end": 2640, "action": "write" },
+            { "id": 6, "start": 2640, "end": null, "action": "done" }
+          ]
+        }
+      ]
+    }
+  ]
+}

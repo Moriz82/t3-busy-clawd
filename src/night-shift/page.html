@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__HASH__'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Night Shift · Busy Clawd</title>
+  <style>/* STYLE */</style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><path d="M6 8v8m12-8c0 7-12 2-12 8"/></symbol>
+    <symbol id="play-icon" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z" fill="currentColor"/></symbol>
+    <symbol id="pause-icon" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M5 5v14m14 0V5L9 12Z" fill="currentColor"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="M19 5v14M5 19V5l10 7Z" fill="currentColor"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></symbol>
+    <symbol id="import-icon" viewBox="0 0 24 24"><path d="M3 10V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v1M3 19l-1-7h20l-2 7a1 1 0 0 1-1 1H4Z"/></symbol>
+    <symbol id="help-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2l-2 2v1m0 3v.1"/></symbol>
+    <symbol id="passed" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></symbol>
+    <symbol id="failed" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="approval" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="M12 8v4m0 4v.1"/></symbol>
+    <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20q0-6 7-6t7 6m1-16q6 4 0 8m2 3q3 1 3 5"/></symbol>
+  </svg>
+  <header>
+    <div class="brand">
+      <svg class="moon" viewBox="0 0 32 32" aria-hidden="true" shape-rendering="crispEdges">
+        <path fill="#ffd28a" d="M12 2h5v3h-3v4h-2v6h2v4h4v2h7v-2h4v5h-3v3h-5v2H10v-2H6v-4H3V10h2V6h4V4h3Z"/>
+        <path fill="#ef9664" d="M3 16h2v5h3v3h4v2h10v-2h4v-2h3v2h-3v3h-5v2H10v-2H6v-4H3Z"/>
+        <path fill="#fff1c0" d="M24 2h2v4h3v2h-3v4h-2V8h-3V6h3ZM18 12h2v2h-2Z"/>
+      </svg>
+      <h1>Night Shift</h1><span>Busy Clawd</span>
+    </div>
+    <div class="tools">
+      <span id="source">Synthetic demo</span>
+      <button id="restore" hidden>Load demo</button>
+      <button id="load"><svg aria-hidden="true"><use href="#import-icon"/></svg>Import JSON</button>
+      <button id="help" class="icon" aria-label="Replay help" title="Replay help"><svg aria-hidden="true"><use href="#help-icon"/></svg></button>
+    </div>
+  </header>
+  <nav aria-label="Replay threads">
+    <div id="threads" role="radiogroup" aria-label="Thread"></div>
+    <span class="mode"><svg aria-hidden="true"><use href="#people"/></svg><span id="count"></span></span>
+  </nav>
+  <main>
+    <section id="player" aria-label="Office replay">
+      <div id="office"></div>
+      <div class="controls">
+        <div class="transport">
+          <button id="previous" class="icon" aria-label="Previous event" title="Previous event"><svg aria-hidden="true"><use href="#back"/></svg></button>
+          <button id="play"><svg aria-hidden="true"><use href="#play-icon"/></svg><span>Play</span></button>
+          <button id="next-event" class="icon" aria-label="Next event" title="Next event"><svg aria-hidden="true"><use href="#next"/></svg></button>
+          <button id="restart" class="icon" aria-label="Go to start" title="Go to start"><svg aria-hidden="true"><use href="#reset"/></svg></button>
+          <div class="time"><span>Elapsed</span> <strong id="elapsed"></strong> / <span id="duration"></span></div>
+          <select id="rate" aria-label="Playback speed">
+            <option value="30">30×</option><option value="60">60×</option>
+            <option value="120" selected>120×</option><option value="240">240×</option>
+          </select>
+        </div>
+        <div class="timeline">
+          <div id="tracks" aria-hidden="true"></div>
+          <div id="head"></div>
+          <input type="range" id="scrub" min="0" max="3600" value="0" step="1" aria-label="Replay position" aria-describedby="hint">
+          <div id="tip" hidden></div>
+        </div>
+        <div id="ruler" aria-hidden="true"></div>
+        <div class="key">
+          <span class="work">Active</span><span class="pause">Paused</span><span class="failed">Error</span><span class="retry">Retry</span>
+          <span id="length"></span>
+        </div>
+      </div>
+      <dl class="totals" aria-label="Totals to the playhead">
+        <div><dt>Worker time</dt><dd id="work"></dd></div>
+        <div><dt>Paused time</dt><dd id="paused"></dd></div>
+        <div><dt>Retries</dt><dd id="retries"></dd></div>
+      </dl>
+    </section>
+    <section id="log" aria-labelledby="log-title">
+      <div class="log-header">
+        <h2 id="log-title">Shift log</h2><span>Full recording</span>
+      </div>
+      <div id="filters" role="group" aria-label="Filter shift log">
+        <button value="all" aria-pressed="true">All</button>
+        <button value="outcome" aria-pressed="false">Outcomes</button>
+        <button value="pause" aria-pressed="false">Pauses</button>
+      </div>
+      <ol id="entries"></ol>
+      <p id="empty" hidden></p>
+    </section>
+  </main>
+  <footer><span id="hint">Drag the playhead or select a log entry to pause there.</span><span>Read-only · Offline</span></footer>
+  <div id="status" class="sr" role="status"></div>
+  <dialog id="guide" aria-labelledby="help-title">
+    <h2 id="help-title">Replay a shift</h2>
+    <p>Choose a thread while the clock runs. The playhead stays at the same time. Each line on the timeline follows one worker, in desk order.</p>
+    <p>Use <kbd>Space</kbd> to play or pause outside controls. Focus the timeline and use the arrow keys for one-second steps. <kbd>Home</kbd> and <kbd>End</kbd> jump to the edges.</p>
+    <p><strong>Elapsed</strong> is the recording clock. <strong>Worker time</strong> adds active seconds across desks. <strong>Paused time</strong> adds pauses and waits. Parallel work can exceed elapsed time.</p>
+    <p>The log covers the whole recording. Outcomes require an explicit test, build or approval result. An open request has no recorded decision. This replay cannot approve anything.</p>
+    <button class="primary close" autofocus>Got it</button>
+  </dialog>
+  <dialog id="importer" aria-labelledby="import-title">
+    <h2 id="import-title">Import a local replay</h2>
+    <p>Choose a sanitized Night Shift JSON file, up to 1 MiB. Use numbered events and built-in action and avatar IDs.</p>
+    <p>Keep prompts, commands, private notes and raw T3 exports out of the file. The replay stays in this tab. Reload to clear it.</p>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <p id="problem" role="alert"></p>
+    <div class="actions"><button class="close">Cancel</button><button id="choose" class="primary" autofocus>Choose JSON file</button></div>
+  </dialog>
+  <script>/* SCRIPT */</script>
+</body>
+</html>
