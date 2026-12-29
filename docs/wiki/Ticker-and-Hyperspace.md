@@ -71,4 +71,4 @@ Matrix rain puts green characters behind the chat. At first, it starts only with
 
 ## Less motion
 
-If your system is set to reduce motion, hyperspace and Matrix rain stay off. The red chat after a [refusal](Actions.md#a-refusal) stays, but it does not move.
+If your system is set to reduce motion, hyperspace and Matrix rain stay off. The red chat after a [refusal](Actions.md#a-refusal) stays, but it does not move and there is no lightning.

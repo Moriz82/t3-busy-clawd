@@ -37,6 +37,7 @@ export function sampleState({ action, agents, turn = 0, who, startedAt }) {
     events: kind ? [{ id: `event-${action}-${turn}`, kind, agentId: activeSubagents[turn % (agents || 1)]?.id || null, ts: Date.now() }] : [],
     toolLabel: label,
     startedAt,
+    refusedAt: new Date().toISOString(),
     activeSubagentCount: agents,
     totalActiveSubagents: agents,
     activeSubagents,
@@ -84,6 +85,7 @@ export class MockChat {
       state: { ...state, ultracode: true, hyperspaceActive: warps },
       nowMs,
       reducedMotion,
+      target: this.clawd.hitEl,
     })
   }
 

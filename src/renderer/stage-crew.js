@@ -11,8 +11,11 @@ const WALK_MS = 500
 
 /** Whether `next` may take over from an action shown since `shownAt`. What needs the user, or ends the turn, never waits. */
 export function mayChange(next, shownAt, now) {
-  return ACTIONS[next].group === 'Needs you' || next === 'done' || now - shownAt >= HOLD_MS
+  return ACTIONS[next].group === 'Needs you' || next === 'done' || next === 'refused' || now - shownAt >= HOLD_MS
 }
+
+/** Whether he was refused just now, and not in a thread that was opened later. Only then does lightning strike. */
+export const isFreshRefusal = ({ action, refusedAt }, now) => action === 'refused' && now - Date.parse(refusedAt) < EVENT_FRESH_MS
 
 /** Tells which events are to be played: each once, and none that was there before the thread was shown. */
 export class EventFeed {

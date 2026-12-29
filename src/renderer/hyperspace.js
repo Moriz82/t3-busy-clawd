@@ -7,6 +7,7 @@ import { ACTIONS } from '../activity.mjs'
 import { castFrame, keepsOwnLook, listAvatars, resolveAvatarId } from '../avatars/index.js'
 import { Backdrop, fitCanvas, isDarkBehind } from './backdrop.js'
 import { hyperspaceTitle } from './scope.js'
+import { isFreshRefusal } from './stage-crew.js'
 
 const FRAME_MS = 1000 / 30
 const RAIN_MS = 55
@@ -156,9 +157,52 @@ class Rain {
 
 const newEmber = y => ({ x: Math.random(), y, size: random(1.5, 4), speed: random(0.05, 0.16), sway: random(0, 6) })
 
+const STRIKE_MS = 750
+
+/** A jagged way down from the top to (x, y), with a few branches that end in the air. */
+function newBolt(x, y) {
+  const path = (from, to, steps, jag) =>
+    Array.from({ length: steps + 1 }, (_, i) => {
+      const p = i / steps
+      const off = i === 0 || i === steps ? 0 : random(-jag, jag)
+      return [from[0] + (to[0] - from[0]) * p + off, from[1] + (to[1] - from[1]) * p]
+    })
+  const trunk = path([x + random(-160, 60), 0], [x, y], 15, 34)
+  const branches = [4, 7, 10].map(at => {
+    const [bx, by] = trunk[at]
+    const side = Math.random() < 0.5 ? -1 : 1
+    return path([bx, by], [bx + side * random(70, 170), by + random(60, 150)], 5, 16)
+  })
+  return { trunk, branches }
+}
+
+/** One flash of light and a weaker second one, `ms` after it struck. */
+const flashAt = ms => (ms < 0 || ms > STRIKE_MS ? 0 : ms < 330 ? 1 - ms / 400 : 0.6 * (1 - (ms - 330) / (STRIKE_MS - 330)))
+
+function drawBolt(ctx, { trunk, branches }, strength) {
+  const line = (points, wide, color) => {
+    ctx.strokeStyle = color
+    ctx.lineWidth = wide
+    ctx.beginPath()
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+    ctx.stroke()
+  }
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, strength * 1.3)
+  ctx.lineJoin = 'miter'
+  for (const [wide, color] of [[18, 'rgba(255, 40, 50, 0.28)'], [8, 'rgba(255, 70, 60, 0.75)'], [3, '#fff6d8']]) {
+    line(trunk, wide, color)
+    for (const branch of branches) line(branch, wide * 0.5, color)
+  }
+  ctx.restore()
+}
+
 /** The chat glows red and embers rise in it. Strong at the edges, and thin behind the text so that it can still be read. */
 class Inferno {
-  constructor() {
+  /** strikeAt = { x, y } in the canvas, or null for no lightning. */
+  constructor(strikeAt = null) {
+    this.strikeAt = strikeAt
+    this.bolt = null
     this.embers = Array.from({ length: 70 }, () => newEmber(Math.random()))
     this.beganMs = null
     this.lastMs = 0
@@ -195,6 +239,15 @@ class Inferno {
       ctx.fillStyle = `rgba(${dark ? '255, 150, 60' : '205, 45, 20'}, ${shown * ember.y * 0.9 * textDim(x, lane, 0.25)})`
       ctx.fillRect(Math.round(x), Math.round(ember.y * h), ember.size, ember.size)
     })
+
+    const since = nowMs - this.beganMs
+    const flash = this.strikeAt ? flashAt(since) : 0
+    if (flash === 0) return
+    ctx.fillStyle = `rgba(255, 225, 215, ${0.32 * flash})`
+    ctx.fillRect(0, 0, w, h)
+    const isSecond = since >= 330
+    if (this.bolt?.isSecond !== isSecond) this.bolt = { isSecond, ...newBolt(this.strikeAt.x, this.strikeAt.y) }
+    drawBolt(ctx, this.bolt, flash)
   }
 }
 
@@ -541,7 +594,8 @@ export class HyperspaceAndRainController {
     })
   }
 
-  update({ pane, composerAnchor, config, state, nowMs, reducedMotion }) {
+  /** target = the element that lightning strikes. */
+  update({ pane, composerAnchor, config, state, nowMs, reducedMotion, target = null }) {
     const { hyperspace, effects } = config
     const warps = Boolean(state.hyperspaceActive) && !reducedMotion && Boolean(pane)
     const rages = state.action === 'refused' && Boolean(pane)
@@ -554,7 +608,8 @@ export class HyperspaceAndRainController {
     } else {
       if (!(this.scene instanceof Scene)) {
         this.backdrop.unmount()
-        this.scene = new Scene()
+        this.backdrop.mount(pane, composerAnchor, nowMs)
+        this.scene = new Scene(rages && target?.isConnected && isFreshRefusal(state, Date.now()) ? this.spotOf(target) : null)
       }
       this.backdrop.mount(pane, composerAnchor, nowMs)
     }
@@ -580,6 +635,13 @@ export class HyperspaceAndRainController {
       this.packets.update(nodes, state, nowMs, hyperspace.previewMode)
       this.drawPanel(nodes, { config, state, speed, opacity: hyperspace.opacity, showInteractions: hyperspace.showInteractions, nowMs })
     }
+  }
+
+  /** The top middle of the element, in the backdrop. */
+  spotOf(target) {
+    const box = target.getBoundingClientRect()
+    const from = this.backdrop.canvas.getBoundingClientRect()
+    return { x: box.left + box.width * 0.38 - from.left, y: box.top + box.height * 0.45 - from.top }
   }
 
   destroy() {

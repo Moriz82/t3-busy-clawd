@@ -62,6 +62,7 @@ export class RetroSoundEngine {
         this.tone(740, 0, 0.06, vol * 0.9, 'triangle', 988)
         this.tone(988, 0.06, 0.08, vol * 0.8, 'triangle', 1175)
       } else if (kind === 'refused') {
+        this.tone(1600, 0, 0.14, vol * 0.8, 'square', 70)
         this.tone(196, 0, 0.2, vol * 0.7, 'sawtooth', 147)
         this.tone(147, 0.2, 0.4, vol * 0.7, 'sawtooth', 73)
       } else if (kind === 'hyperspace') {

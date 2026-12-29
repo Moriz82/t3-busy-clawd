@@ -5,6 +5,7 @@ import { BUILTIN_AVATARS } from '../src/avatars/index.js'
 import { isRefusal } from '../src/classify.mjs'
 import { normalizeConfig } from '../src/config.mjs'
 import { helperParts, leadParts } from '../src/renderer/actions.js'
+import { isFreshRefusal } from '../src/renderer/stage-crew.js'
 import { tickerAction } from '../src/renderer/ticker.js'
 import * as engine from '../src/vendor-engine.mjs'
 import { queryLiveTelemetry } from '../src/watch.mjs'
@@ -46,17 +47,25 @@ function telemetry(...runs) {
     db.prepare(`INSERT INTO ${P}runs VALUES (?, 't', 'claude', ?, ?, ?, '{}')`).run(`r${i}`, status, hourAgo, i)
     if (failure) db.prepare(`INSERT INTO ${P}turn_items VALUES (?, 't', ?, 1, 'error', 'failed', ?, ?)`).run(`e${i}`, `r${i}`, hourAgo, JSON.stringify({ failure }))
   })
-  const { action, actionId, working } = queryLiveTelemetry(db, { threadId: 't', nowMs: NOW })
-  return { action, actionId, working }
+  const { action, actionId, working, refusedAt } = queryLiveTelemetry(db, { threadId: 't', nowMs: NOW })
+  return { action, actionId, working, ...(refusedAt && { refusedAt }) }
 }
 
 test('a refusal stands until the next run starts', () => {
   const refused = { status: 'failed', failure: SAFEGUARD }
-  assert.deepEqual(telemetry(refused), { action: 'refused', actionId: 'e0', working: false })
+  assert.deepEqual(telemetry(refused), { action: 'refused', actionId: 'e0', working: false, refusedAt: new Date(NOW - 3_600_000).toISOString() })
   assert.equal(telemetry(refused, { status: 'queued' }).action, 'refused')
   assert.equal(telemetry(refused, { status: 'running' }).action, 'think')
   assert.equal(telemetry(refused, { status: 'completed' }).action, 'idle')
   assert.equal(telemetry({ status: 'failed', failure: { ...SAFEGUARD, message: 'API Error: 529 Overloaded' } }).action, 'idle')
+})
+
+test('lightning strikes for a new refusal, not in a thread that is opened later', () => {
+  const refusedAt = new Date(NOW).toISOString()
+  assert.equal(isFreshRefusal({ action: 'refused', refusedAt }, NOW + 1500), true)
+  assert.equal(isFreshRefusal({ action: 'refused', refusedAt }, NOW + 60_000), false)
+  assert.equal(isFreshRefusal({ action: 'idle', refusedAt }, NOW + 1500), false)
+  assert.equal(isFreshRefusal({ action: 'refused' }, NOW), false)
 })
 
 const top = parts => Math.min(...parts.map(([, y]) => y))

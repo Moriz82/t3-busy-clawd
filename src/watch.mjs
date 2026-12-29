@@ -140,11 +140,11 @@ function lastRefusal(db, threadId) {
   if (run?.status !== 'failed') return null
   const row = db
     .prepare(
-      `SELECT turn_item_id, json_extract(payload_json, '$.failure') AS failure FROM orchestration_v2_projection_turn_items
+      `SELECT turn_item_id, updated_at, json_extract(payload_json, '$.failure') AS failure FROM orchestration_v2_projection_turn_items
        WHERE thread_id = ? AND run_id = ? AND type = 'error' AND status = 'failed' ORDER BY updated_at DESC LIMIT 1`,
     )
     .get(threadId, run.run_id)
-  return row && isRefusal(JSON.parse(row.failure ?? 'null')) ? { action: 'refused', actionDetail: null, actionId: row.turn_item_id } : null
+  return row && isRefusal(JSON.parse(row.failure ?? 'null')) ? { action: 'refused', actionDetail: null, actionId: row.turn_item_id, refusedAt: row.updated_at } : null
 }
 
 const targetOf = input => input?.threadId ?? input?.taskId ?? input?.to ?? input?.Recipient ?? input?.target ?? null

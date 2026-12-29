@@ -2,7 +2,7 @@ import { ACTIONS } from '../activity.mjs'
 import { resolveAvatarId } from '../avatars/index.js'
 import { drawPlane, HEADROOM, Pen } from './action-art.js'
 import { actionOf, helperOutfits, helperParts, helperWidth, isStanding, leadParts, nextPose, paintParts, stillAt } from './actions.js'
-import { Crew, EventFeed, mayChange } from './stage-crew.js'
+import { Crew, EventFeed, isFreshRefusal, mayChange } from './stage-crew.js'
 import { formatCompactTokens } from './ticker.js'
 
 /** Canvas pixels to one of the engine's. */
@@ -82,6 +82,7 @@ export class ClawdCanvasController {
     const palettes = {
       confetti: ['#d97757', '#a855f7', '#38bdf8', '#00ff66', '#fbbf24', '#f472b6', '#ffffff'],
       pet: ['#fb7185', '#f472b6', '#fde047', '#f9a8d4', '#ffffff'],
+      strike: ['#ffffff', '#fff3c4', '#ffd84a', '#ff5a4d'],
       spark: ['#38bdf8', '#c084fc', '#fde047', '#00ff66', '#ffffff'],
     }
     const colors = palettes[kind] || palettes.spark
@@ -453,6 +454,7 @@ export class ClawdCanvasController {
       this.pose = nextPose(this.pose, wanted)
       this.changedAt = nowMs
       this.arrival = null
+      if (!reducedMotion && isFreshRefusal(state, Date.now())) this.spawnParticles('strike', this.canvas.width - 60 * SCALE, (HEADROOM + 20) * SCALE, 26)
     }
 
     // Throttle frame redraw smoothly (30fps active / animating, 12fps calm idle)

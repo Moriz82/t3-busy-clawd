@@ -326,7 +326,7 @@ function bootBusyClawdRenderer() {
       } else {
         clawd.update({ composerAnchor, config, state: mergedState, nowMs, reducedMotion })
         ticker.update({ pane, composerAnchor, composerForm, config, state: mergedState, nowMs, stageEl: clawd.wrapEl })
-        hyperspace.update({ pane, composerAnchor, config, state: mergedState, nowMs, reducedMotion })
+        hyperspace.update({ pane, composerAnchor, config, state: mergedState, nowMs, reducedMotion, target: clawd.hitEl })
       }
       settingsCtrl.scanAndMount()
     }

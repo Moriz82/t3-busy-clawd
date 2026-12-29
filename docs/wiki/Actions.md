@@ -25,11 +25,16 @@ A paper plane shows a real event. A plane flies only when:
 
 A safeguard of a provider can stop the agent. Then the lead becomes evil:
 
+- Lightning hits the lead.
 - It becomes red, with horns, a tail and fire.
 - The chat becomes red.
 - The ticker shows **Refused**.
 
+![Lightning hits the lead](../lightning.png)
+
 ![The lead and the chat after a refusal](../refusal.png)
+
+The lightning shows only when the refusal occurs. It does not show when you open the thread again later.
 
 This stays until the next turn starts in the thread. To stop it before then, click the lead.
 
