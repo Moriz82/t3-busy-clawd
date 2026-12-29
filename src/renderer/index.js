@@ -174,7 +174,7 @@ function bootBusyClawdRenderer() {
   }
   syncPluginFlag()
 
-  // Initial fetch of config + catalog
+  // Initial fetch of config
   fetch(`${bridgeUrl}/api/state`)
     .then(r => (r.ok ? r.json() : null))
     .then(data => {
@@ -186,15 +186,17 @@ function bootBusyClawdRenderer() {
     })
     .catch(() => {})
 
-  fetch(`${bridgeUrl}/api/catalog`)
-    .then(r => (r.ok ? r.json() : null))
-    .then(data => {
-      if (data) {
-        catalog = data
-        if (settingsCtrl.active) settingsCtrl.renderPanel()
-      }
-    })
-    .catch(() => {})
+  function loadCatalog() {
+    fetch(`${bridgeUrl}/api/catalog`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (data) {
+          catalog = data
+          if (settingsCtrl.active) settingsCtrl.renderPanel()
+        }
+      })
+      .catch(() => {})
+  }
 
   // The user's own sprites, sent again whenever one is added or removed
   function loadCustomSprites() {
@@ -207,13 +209,17 @@ function bootBusyClawdRenderer() {
       })
       .catch(() => {})
   }
-  loadCustomSprites()
 
   // Live SSE config stream so edits in standalone GUI or another window update immediately
   let sse = null
   function connectSse() {
     try {
       sse = new EventSource(`${bridgeUrl}/api/events`)
+      // Each time the bridge is back, not only at the start: without the catalog the settings page is empty.
+      sse.addEventListener('open', () => {
+        loadCatalog()
+        loadCustomSprites()
+      })
       sse.addEventListener('config', ev => {
         try {
           const parsed = JSON.parse(ev.data)
