@@ -5,10 +5,10 @@ A pixel Clawd for [T3 Code](https://t3.codes). He sits on your message box and a
 ![Clawd acts out a whole turn](docs/demo.gif)
 
 - **He does the real work.** 37 actions, from reading files to waiting for your approval.
-- **Every model has a character.** Claude, Codex, Antigravity and more, or [make your own](docs/wiki/Make-a-Sprite.md).
+- **Every model has a character.** Claude, Codex, Antigravity and more, or [make your own](https://github.com/Moriz82/t3-busy-clawd/wiki/Make-a-Sprite).
 - **Subagents show up as helpers**, each doing its own job.
 - **Live ticker** with tokens and time, and **hyperspace** for Ultracode and workflows.
-- **Turns evil when a safeguard refuses**, horns and all, and [the chat goes red](docs/wiki/Actions.md#a-refusal).
+- **Turns evil when a safeguard refuses**, horns and all, and [the chat goes red](https://github.com/Moriz82/t3-busy-clawd/wiki/Actions#a-refusal).
 - **Works on every theme** and never changes T3 Code's own files.
 
 ## Quick start
@@ -21,7 +21,7 @@ cd t3-busy-clawd
 node bin/t3-busy-clawd.mjs install-plugin
 ```
 
-Restart T3 Code, then open **Settings → Busy Clawd** to change anything. Agents still running? [Install without a restart](docs/wiki/Installation.md#install-without-a-restart).
+Restart T3 Code, then open **Settings → Busy Clawd** to change anything. Agents still running? [Install without a restart](https://github.com/Moriz82/t3-busy-clawd/wiki/Installation#install-without-a-restart).
 
 ## Look
 
@@ -33,7 +33,7 @@ Restart T3 Code, then open **Settings → Busy Clawd** to change anything. Agent
 
 ## Wiki
 
-**[Read the wiki](docs/wiki/Home.md)**: [quick start](docs/wiki/Quick-Start.md) · [settings](docs/wiki/Settings.md) · [characters](docs/wiki/Characters.md) · [themes](docs/wiki/Themes.md) · [commands](docs/wiki/Commands.md) · [troubleshooting](docs/wiki/Troubleshooting.md)
+**[Read the wiki](https://github.com/Moriz82/t3-busy-clawd/wiki)**: [quick start](https://github.com/Moriz82/t3-busy-clawd/wiki/Quick-Start) · [settings](https://github.com/Moriz82/t3-busy-clawd/wiki/Settings) · [characters](https://github.com/Moriz82/t3-busy-clawd/wiki/Characters) · [themes](https://github.com/Moriz82/t3-busy-clawd/wiki/Themes) · [commands](https://github.com/Moriz82/t3-busy-clawd/wiki/Commands) · [troubleshooting](https://github.com/Moriz82/t3-busy-clawd/wiki/Troubleshooting)
 
 To remove the plugin, run `node bin/t3-busy-clawd.mjs uninstall-plugin`.
 
