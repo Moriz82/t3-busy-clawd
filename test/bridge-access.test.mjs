@@ -58,3 +58,9 @@ test('a website that points its own name at this computer is turned away', async
   }
   assert.equal((await ask('GET', '/api/config', { Host: 'localhost:4193' })).status, 200)
 })
+
+test('T3 Code, which sends no Origin, may read the answers', async () => {
+  assert.deepEqual(await ask('OPTIONS', '/api/config'), { status: 204, allowed: '*' })
+  assert.deepEqual(await ask('GET', '/api/telemetry?threadId=x'), { status: 200, allowed: '*' })
+  assert.deepEqual(await ask('POST', '/api/config', {}, '{}'), { status: 200, allowed: '*' })
+})

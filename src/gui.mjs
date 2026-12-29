@@ -297,7 +297,8 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
     try {
       if (!isFromHere(req)) return sendJson(res, 403, { error: 'Only T3 Code and pages on this computer can use Busy Clawd.' })
       res.setHeader('Vary', 'Origin')
-      if (req.headers.origin) res.setHeader('Access-Control-Allow-Origin', req.headers.origin)
+      // T3 Code's page sends no Origin but still checks this header. A website that wants to read an answer always sends one.
+      res.setHeader('Access-Control-Allow-Origin', req.headers.origin ?? '*')
       const url = new URL(req.url || '/', `http://${host}:${port}`)
       if (req.method === 'OPTIONS') {
         res.writeHead(204, CORS_HEADERS)
