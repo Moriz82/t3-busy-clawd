@@ -1,0 +1,93 @@
+name: Test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm test
+
+  # The newest real T3 Code: install the plugin, look at the window, update, remove.
+  app:
+    name: app (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest, file: '*-amd64.deb' }
+          - { name: Linux without systemd, os: ubuntu-latest, file: '*-amd64.deb' }
+          - { name: macOS, os: macos-latest, file: '*-arm64.dmg' }
+          - { name: Windows, os: windows-latest, file: '*-x64.exe' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Get T3 Code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir t3 && cd t3
+          tag=$(gh release list --repo pingdotgg/t3code --limit 1 --json tagName --jq '.[0].tagName')
+          gh release download "$tag" --repo pingdotgg/t3code --pattern '${{ matrix.file }}'
+          curl -fsSLO https://raw.githubusercontent.com/pingdotgg/t3code/main/scripts/fixtures/desktop-launch/statev2.sqlite
+          ls -l
+          echo "T3CODE_HOME=$(node -p 'require("path").join(process.env.RUNNER_TEMP, "t3home")')" >> "$GITHUB_ENV"
+      - name: Install T3 Code (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq xvfb ./t3/*.deb
+          echo "T3=$(ls /opt/*/t3code)" >> "$GITHUB_ENV"
+      - name: Hide systemd
+        if: matrix.name == 'Linux without systemd'
+        run: |
+          mkdir "$RUNNER_TEMP/bin" && printf '#!/bin/sh\nexit 1\n' > "$RUNNER_TEMP/bin/systemctl"
+          chmod +x "$RUNNER_TEMP/bin/systemctl" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Install T3 Code (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/t3 t3/*.dmg
+          cp -R /tmp/t3/*.app /Applications/ && hdiutil detach -quiet /tmp/t3
+          echo "T3=$(ls /Applications/T3*/Contents/MacOS/T3*)" >> "$GITHUB_ENV"
+      - name: Install T3 Code (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath (Get-Item t3/*.exe) -ArgumentList '/S'
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Depth 1 -Filter 'T3 Code*.exe' | Select-Object -First 1
+          $app.FullName
+          "T3=$($app.FullName)" >> $env:GITHUB_ENV
+      - name: Check the plugin in T3 Code
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1280x800x24"' || '' }} node test/real-app.mjs "$T3" t3/statev2.sqlite
+      - name: What the service said
+        if: failure()
+        run: |
+          journalctl --user -u t3-busy-clawd-bridge --no-pager 2>/dev/null | tail -40 || true
+          ls -la ~/.config/t3-busy-clawd "$T3CODE_HOME/userdata" || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: pictures (${{ matrix.name }})
+          path: pictures

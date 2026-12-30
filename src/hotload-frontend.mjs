@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -75,10 +75,25 @@ const CLOSING = '<!-- /t3-busy-clawd -->'
 /** What a folder was made from. When this changes, the folder is out of date. */
 function fingerprint(asarPath, bridgeUrl) {
   const { mtimeMs, size } = statSync(asarPath)
-  const hash = createHash('sha256').update(JSON.stringify([asarPath, mtimeMs, size, bridgeUrl]))
+  const hash = createHash('sha256').update(JSON.stringify([mtimeMs, size, bridgeUrl]))
   return hash.update(readFileSync(ENGINE)).update(readFileSync(PLUGIN)).digest('hex')
 }
 
+function swapFolder(next, dir, old) {
+  try {
+    if (existsSync(dir)) renameSync(dir, old)
+  } catch {
+    // Windows can refuse this while T3 Code shows the folder. Then the new files go over the old ones, the page itself last.
+    cpSync(next, dir, { recursive: true, filter: path => path !== join(next, 'index.html') })
+    copyFileSync(join(next, 'index.html'), join(dir, 'index.html'))
+    rmSync(next, REMOVE)
+    return
+  }
+  renameSync(next, dir)
+  rmSync(old, REMOVE)
+}
+
+const REMOVE = { recursive: true, force: true, maxRetries: 5 }
 const isOurs = dir => existsSync(join(dir, 't3bc')) || readdirSync(dir).length === 0
 
 /**
@@ -98,8 +113,8 @@ export function prepareHotloadFrontend({
   // Built next to it and then swapped, so that T3 Code never sees half a folder.
   const next = `${outDir}.new`
   const old = `${outDir}.old`
-  rmSync(next, { recursive: true, force: true })
-  rmSync(old, { recursive: true, force: true })
+  rmSync(next, REMOVE)
+  rmSync(old, REMOVE)
   const extractedFiles = extractAsarSubtree(asarPath, 'apps/server/dist/client', next)
 
   mkdirSync(join(next, 't3bc'))
@@ -119,9 +134,7 @@ export function prepareHotloadFrontend({
   if (!html.includes('</body>')) throw new Error("This version of T3 Code has an interface that the plugin does not know.")
   writeFileSync(indexPath, html.replace('</body>', () => `${snippet}\n</body>`))
 
-  if (existsSync(outDir)) renameSync(outDir, old)
-  renameSync(next, outDir)
-  rmSync(old, { recursive: true, force: true })
+  swapFolder(next, outDir, old)
   return { ok: true, outDir, indexPath: join(outDir, 'index.html'), asarPath, bridgeUrl, extractedFiles }
 }
 

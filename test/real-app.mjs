@@ -1,0 +1,113 @@
+/**
+ * Installs the plugin into the real T3 Code app, looks at its window, and removes the plugin again.
+ *   node test/real-app.mjs <T3 Code program> <statev2.sqlite with a thread> [folder for pictures]
+ * It uses the T3 Code settings of the account it runs in, so it is for test computers. Set T3CODE_HOME to an empty folder.
+ */
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { getDefaultHotloadDir } from '../src/hotload-frontend.mjs'
+import { serviceKind } from '../src/service.mjs'
+import { frontendState, runningT3 } from '../src/t3-app.mjs'
+
+const [program, database, pictures = 'pictures'] = process.argv.slice(2)
+const userdata = join(process.env.T3CODE_HOME, 'userdata')
+const ours = getDefaultHotloadDir()
+const cli = (...args) => execFileSync(process.execPath, [fileURLToPath(new URL('../bin/t3-busy-clawd.mjs', import.meta.url)), ...args], { encoding: 'utf8' }).trim()
+const sleep = ms => new Promise(done => setTimeout(done, ms))
+
+async function until(what, check, seconds = 60) {
+  const start = Date.now()
+  for (;;) {
+    const answer = await Promise.resolve().then(check).catch(() => null)
+    if (answer) {
+      console.log(`  ok: ${what} (${((Date.now() - start) / 1000).toFixed(1)} s)`)
+      return answer
+    }
+    if (Date.now() - start > seconds * 1000) throw new Error(`Not in ${seconds} s: ${what}`)
+    await sleep(250)
+  }
+}
+
+const bridgeAnswers = () => fetch('http://127.0.0.1:4194/api/health').then(res => res.ok, () => false)
+
+async function openT3() {
+  const app = spawn(program, ['--no-sandbox', '--remote-debugging-port=0'], {
+    env: { ...process.env, T3CODE_TELEMETRY_ENABLED: 'false', T3CODE_DISABLE_AUTO_UPDATE: 'true' },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  })
+  let log = ''
+  app.stderr.on('data', chunk => (log += chunk))
+  const port = await until('T3 Code opens', () => log.match(/DevTools listening on ws:\/\/[^:]+:(\d+)/)?.[1])
+  const call = async (method, params, target) => {
+    const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json()
+    const url = target ?? targets.find(one => one.type === 'page' && one.url.startsWith('t3code'))?.webSocketDebuggerUrl
+    const socket = new WebSocket(url)
+    await new Promise((done, failed) => ((socket.onopen = done), (socket.onerror = failed)))
+    const answer = new Promise(done => (socket.onmessage = event => done(JSON.parse(event.data))))
+    socket.send(JSON.stringify({ id: 1, method, params }))
+    const { result } = await Promise.race([answer, sleep(10_000).then(() => ({}))])
+    socket.close()
+    return result
+  }
+  const look = async expression => (await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }))?.result?.value
+  return {
+    look,
+    async picture(name) {
+      mkdirSync(pictures, { recursive: true })
+      const shot = await call('Page.captureScreenshot', { format: 'png' })
+      if (shot?.data) writeFileSync(join(pictures, `${name}.png`), Buffer.from(shot.data, 'base64'))
+    },
+    async close() {
+      const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()
+      call('Browser.close', {}, webSocketDebuggerUrl).catch(() => {})
+      await until('T3 Code closes', () => !runningT3())
+    },
+  }
+}
+
+const PLUGIN = 'Boolean(window.__T3BC_RUNTIME__?.getState().available)'
+
+console.log(`Service: ${serviceKind()}`)
+assert.equal(runningT3(), null, 'Close T3 Code first.')
+mkdirSync(userdata, { recursive: true })
+copyFileSync(database, join(userdata, 'statev2.sqlite'))
+
+console.log('1. Install, then open T3 Code')
+console.log(cli('install-plugin'))
+assert.equal(frontendState(userdata, ours), 'on')
+let t3 = await openT3()
+await until('the bridge answers', bridgeAnswers)
+await until('the plugin is in the window and has its data', () => t3.look(PLUGIN))
+await until('a thread opens', () => t3.look(`(document.querySelector('li[data-thread-item] a, li[data-thread-item] button, li[data-thread-item]')?.click(), Boolean(document.querySelector('[data-chat-composer-form="true"]')))`))
+await until('Clawd is on the message box', () => t3.look(`Boolean(document.querySelector('.t3bc-live-canvas'))`))
+await sleep(1500)
+await t3.picture(`${process.platform}-thread`)
+console.log('  model:', await t3.look('window.__T3BC_RUNTIME__.getState().model'))
+await t3.close()
+
+console.log('2. T3 Code has an update')
+const madeFrom = join(ours, 't3bc', 'made-from')
+writeFileSync(madeFrom, 'an older T3 Code')
+t3 = await openT3()
+const first = await until('the window is there', () => t3.look('performance.timeOrigin'))
+await until('the bridge makes the interface again', () => readFileSync(madeFrom, 'utf8') !== 'an older T3 Code')
+await until('the plugin is in the window', () => t3.look(PLUGIN))
+console.log('  the window loaded again by itself:', (await t3.look('performance.timeOrigin')) !== first)
+
+console.log('3. Remove it while T3 Code is open')
+console.log(cli('uninstall-plugin'))
+await until('the window goes back to plain T3 Code', () => t3.look(`!window.__T3BC_PLUGIN_V1__ && document.getElementById('root')?.childElementCount > 0`))
+await until('the bridge has stopped', async () => !(await bridgeAnswers()))
+await t3.close()
+
+console.log('4. Remove what is left')
+cli('uninstall-plugin')
+assert.equal(frontendState(userdata, ours), 'off')
+assert.equal(existsSync(ours), false)
+await sleep(3000)
+assert.equal(await bridgeAnswers(), false)
+console.log('All good.')
+process.exit()

@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { prepareHotloadFrontend, refreshFrontend, stripFrontend } from '../src/hotload-frontend.mjs'
-import { serviceFiles } from '../src/plugin-install.mjs'
+import { bridgeService } from '../src/service.mjs'
 import { frontendState, runningT3, turnOffFrontend, turnOnFrontend } from '../src/t3-app.mjs'
 
 const CLI = fileURLToPath(new URL('../bin/t3-busy-clawd.mjs', import.meta.url))
 
 let dir
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 't3bc-install-')) })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+beforeEach(() => { dir = realpathSync.native(mkdtempSync(join(tmpdir(), 't3bc-install-'))) })
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
 
 const read = (...path) => readFileSync(join(dir, ...path), 'utf8')
 
@@ -80,7 +80,7 @@ test("the installer changes only its own part of T3 Code's settings", () => {
   assert.equal(read('desktop-settings.json'), theirs)
 })
 
-test('runningT3 believes the lock only while its process lives', () => {
+test('runningT3 believes the lock only while its process lives', { skip: process.platform === 'win32' }, () => {
   assert.equal(runningT3(dir), null)
   symlinkSync(`my-computer-${process.pid}`, join(dir, 'SingletonLock'))
   assert.equal(runningT3(dir), process.pid)
@@ -89,13 +89,28 @@ test('runningT3 believes the lock only while its process lives', () => {
   assert.equal(runningT3(dir), null)
 })
 
-test('the service starts the bridge when T3 Code opens', { skip: process.platform !== 'linux' }, () => {
-  const [[servicePath, service], [pathPath, path]] = serviceFiles({ home: '/home/a', userdataDir: '/data/100% mine' })
-  assert.match(servicePath, /systemd\/user\/t3-busy-clawd-bridge\.service$/)
-  assert.match(service, /^ExecStart="[^"]+" "[^"]+bin\/t3-busy-clawd\.mjs" bridge$/m)
+const filesOf = kind => bridgeService({ kind, home: join(dir, 'home'), userdataDir: '/data/100% mine' }).files
+
+test('each system gets a file that starts the bridge', () => {
+  const [[servicePath, service], [pathPath, path]] = filesOf('systemd')
+  assert.match(servicePath, /t3-busy-clawd-bridge\.service$/)
+  assert.match(service, /^ExecStart="[^"]+" "[^"]+t3-busy-clawd\.mjs" bridge$/m)
   assert.match(pathPath, /t3-busy-clawd-bridge\.path$/)
-  assert.match(path, /^PathExists=.*t3code-v2\/SingletonSocket$/m)
-  assert.match(path, /^PathChanged=\/data\/100%% mine\/server-runtime\.json$/m)
+  assert.match(path, /^PathExists=.*SingletonSocket$/m)
+  assert.match(path, /^PathChanged=.*100%% mine.*server-runtime\.json$/m)
+
+  const [[plistPath, plist]] = filesOf('launchd')
+  assert.match(plistPath, /LaunchAgents.com\.t3-busy-clawd\.bridge\.plist$/)
+  assert.match(plist, /<array><string>[^<]+<\/string><string>[^<]+t3-busy-clawd\.mjs<\/string><string>bridge<\/string><\/array>/)
+
+  const [[, script], [entryPath, entry]] = filesOf('autostart')
+  assert.match(script, /' bridge --while '.*start-bridge\.sh'$/m)
+  assert.match(entryPath, /autostart.t3-busy-clawd-bridge\.desktop$/)
+  assert.match(entry, /^Exec=sh ".*start-bridge\.sh"$/m)
+
+  const [[, windows]] = filesOf('windows')
+  assert.match(windows, /shell\.Run\(".*bridge\\" \\"--while.*", 0, true\)/)
+  assert.doesNotMatch(windows, /[^\x00-\x7f]/)
 })
 
 test('one command installs everything and one removes it again', { skip: process.platform !== 'linux' }, () => {
@@ -123,29 +138,62 @@ test('one command installs everything and one removes it again', { skip: process
   assert.equal(read('t3', 'userdata', 'desktop-settings.json'), '{}')
 })
 
-test('the bridge runs while T3 Code is open, and turns the interface on after it closes', { skip: process.platform === 'win32' }, async () => {
-  const config = join(dir, 'config')
-  mkdirSync(join(config, 't3code-v2'), { recursive: true })
-  mkdirSync(join(config, 't3-busy-clawd'))
-  writeFileSync(join(config, 't3-busy-clawd', 'turn-on'), '')
+/** What the open app leaves on the disk, and a way to take it away again. */
+function openApp(home) {
+  const profile = {
+    win32: join(home, 'config', 't3code-v2'),
+    darwin: join(home, 'Library', 'Application Support', 't3code-v2'),
+  }[process.platform] ?? join(home, 'config', 't3code-v2')
+  mkdirSync(profile, { recursive: true })
+  if (process.platform === 'win32') {
+    writeFileSync(join(profile, 'lockfile'), '')
+    return () => rmSync(join(profile, 'lockfile'), { force: true })
+  }
   const app = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
-  const bridge = spawn(process.execPath, [CLI, 'bridge', '--port', '0', '--base-dir', dir], {
-    env: { ...process.env, HOME: dir, XDG_CONFIG_HOME: config },
+  symlinkSync(`my-computer-${app.pid}`, join(profile, 'SingletonLock'))
+  return () => app.kill()
+}
+
+function startBridge(...more) {
+  const config = join(dir, 'config')
+  mkdirSync(join(config, 't3-busy-clawd'), { recursive: true })
+  return spawn(process.execPath, [CLI, 'bridge', '--port', '0', '--base-dir', dir, ...more], {
+    env: { ...process.env, HOME: dir, USERPROFILE: dir, APPDATA: config, XDG_CONFIG_HOME: config },
   })
+}
+const urlOf = async bridge => String((await once(bridge.stdout, 'data'))[0]).match(/http:\S+/)[0]
+
+test('the bridge runs while T3 Code is open, and turns the interface on after it closes', async () => {
+  const ours = join(dir, 'config', 't3-busy-clawd')
+  const bridge = startBridge()
+  let closeApp = () => {}
   try {
-    const url = String((await once(bridge.stdout, 'data'))[0]).match(/http:\S+/)[0]
-    assert.equal((await fetch(`${url}/api/health`)).status, 200)
-    symlinkSync(`my-computer-${app.pid}`, join(config, 't3code-v2', 'SingletonLock'))
+    assert.equal((await fetch(`${await urlOf(bridge)}/api/health`)).status, 200)
+    writeFileSync(join(ours, 'turn-on'), '')
+    closeApp = openApp(dir)
     await new Promise(done => setTimeout(done, 2500))
     assert.equal(bridge.exitCode, null)
-    assert.equal(frontendState(join(dir, 'userdata'), join(config, 't3-busy-clawd', 'hotload-frontend')), 'off')
+    assert.equal(frontendState(join(dir, 'userdata'), join(ours, 'hotload-frontend')), 'off')
 
-    app.kill()
+    closeApp()
     assert.deepEqual(await once(bridge, 'exit'), [0, null])
-    assert.equal(frontendState(join(dir, 'userdata'), join(config, 't3-busy-clawd', 'hotload-frontend')), 'on')
-    assert.equal(existsSync(join(config, 't3-busy-clawd', 'turn-on')), false)
+    assert.equal(frontendState(join(dir, 'userdata'), join(ours, 'hotload-frontend')), 'on')
+    assert.equal(existsSync(join(ours, 'turn-on')), false)
   } finally {
-    app.kill()
+    closeApp()
+    bridge.kill()
+  }
+})
+
+test('the bridge ends when the script that started it is removed', async () => {
+  const script = join(dir, 'start-bridge')
+  writeFileSync(script, '')
+  const bridge = startBridge('--while', script)
+  try {
+    await urlOf(bridge)
+    rmSync(script)
+    assert.deepEqual(await once(bridge, 'exit'), [0, null])
+  } finally {
     bridge.kill()
   }
 })

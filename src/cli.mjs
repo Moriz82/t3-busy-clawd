@@ -249,7 +249,8 @@ async function runSprite([what, id], opts) {
   throw new Error('Use one of: sprite new <id> [--sheet], sprite check [id], sprite list, sprite preview <id>')
 }
 
-const PALETTE_STEPS = dir => `press Ctrl+K, select "Custom frontend", then "Configure...", and enter:\n  ${dir}`
+const PALETTE_KEY = process.platform === 'darwin' ? 'Cmd+K' : 'Ctrl+K'
+const PALETTE_STEPS = dir => `press ${PALETTE_KEY}, select "Custom frontend", then "Configure...", and enter:\n  ${dir}`
 
 function printPluginStatus({ installed, frontend, isT3Open, dir }) {
   if (!installed) return console.log('Busy Clawd is not installed. Run: t3-busy-clawd install-plugin')
@@ -264,7 +265,7 @@ function printPluginStatus({ installed, frontend, isT3Open, dir }) {
 
 function printRemoved({ isShown }) {
   console.log('Busy Clawd is removed. Your settings and sprites stay in ~/.config/t3-busy-clawd.')
-  if (isShown) console.log('T3 Code is open, so one step is left: press Ctrl+K, select "Custom frontend", then "Restore bundled frontend".')
+  if (isShown) console.log(`T3 Code is open, so one step is left: press ${PALETTE_KEY}, select "Custom frontend", then "Restore bundled frontend".`)
 }
 
 export async function runCli(argv = process.argv.slice(2)) {
@@ -292,15 +293,15 @@ export async function runCli(argv = process.argv.slice(2)) {
     return
   }
 
-  if (command === 'bridge') return runBridge({ port: opts.port && Number(opts.port), baseDir: opts['base-dir'] })
+  if (command === 'bridge') return runBridge({ port: opts.port && Number(opts.port), baseDir: opts['base-dir'], whileFile: opts.while })
 
   if (['install-plugin', 'uninstall-plugin', 'plugin-status'].includes(command)) {
     const where = { baseDir: opts['base-dir'] }
     const st =
       command === 'install-plugin'
-        ? installPlugin({ ...where, ...(opts.asar ? { asarPath: resolve(opts.asar) } : {}) })
+        ? await installPlugin({ ...where, ...(opts.asar ? { asarPath: resolve(opts.asar) } : {}) })
         : command === 'uninstall-plugin'
-          ? uninstallPlugin(where)
+          ? await uninstallPlugin(where)
           : pluginStatus(where)
     if (opts.json) console.log(JSON.stringify(st, null, 2))
     else if (command === 'uninstall-plugin') printRemoved(st)

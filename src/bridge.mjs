@@ -7,8 +7,8 @@ import { resolveT3UserdataDir } from './watch.mjs'
 const sleep = ms => new Promise(done => setTimeout(done, ms))
 
 /** A bridge that someone started by hand can still have the port. Wait for it, because the service would only start again at once. */
-async function listen(port, baseDir) {
-  for (;;) {
+async function listen(port, baseDir, isWanted) {
+  while (isWanted()) {
     try {
       return await startGuiServer({ port, baseDir })
     } catch (err) {
@@ -19,12 +19,15 @@ async function listen(port, baseDir) {
   }
 }
 
-/** The bridge as a service: it runs until the T3 Code it has seen open is closed. */
-export async function runBridge({ port = BRIDGE_PORT, baseDir } = {}) {
-  const { url, close } = await listen(port, baseDir)
+/** The bridge as a service: it runs until the T3 Code it has seen open is closed, or until the file `whileFile` is gone. */
+export async function runBridge({ port = BRIDGE_PORT, baseDir, whileFile } = {}) {
+  const isWanted = () => !whileFile || existsSync(whileFile)
+  const server = await listen(port, baseDir, isWanted)
+  if (!server) return
+  const { url, close } = server
   console.log(`Busy Clawd bridge at ${url}`)
   let open = null
-  for (;;) {
+  while (isWanted()) {
     const pid = runningT3()
     if (pid && !open) {
       open = pid
