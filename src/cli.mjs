@@ -10,7 +10,8 @@ import { createStarter, loadSprites } from './custom-sprites.mjs'
 import { startGuiServer } from './gui.mjs'
 import { prepareHotloadFrontend } from './hotload-frontend.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
-import { getPluginHookStatus, installPluginHook, launchT3WithPlugin, uninstallPluginHook } from './plugin-install.mjs'
+import { runBridge } from './bridge.mjs'
+import { installPlugin, pluginStatus, uninstallPlugin } from './plugin-install.mjs'
 import { renderPreviewHtml } from './preview.mjs'
 import { ALL_CREWS, MAX_MINIS, MINIS_OVERFLOW_MODES, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
 import { buildColorTheme, buildTheme } from './theme.mjs'
@@ -25,13 +26,11 @@ USAGE
 COMMANDS
   gui               Launch the local T3-Code-styled Settings & Wardrobe GUI (http://127.0.0.1:4193)
   install           Build and install t3-busy-clawd (or matrix / blue-team / red-team / hacked / all) into T3 Code
-  install-plugin    Install the update-proof Electron startup hook (mounts native Busy Clawd tab inside T3 Settings,
-                    status ticker + tokens, purple hyperspace workflows, and animations across ALL themes)
-  uninstall-plugin  Remove the user-level Electron startup hook wrapper
-  plugin-status     Show whether the update-proof Electron startup hook is installed
-  prepare-hotload   Stage a zero-restart Custom Frontend folder for T3 Code's built-in
-                    Command Palette -> "Custom frontend -> Configure..." (no restart, keeps agents running)
-  launch            Launch T3 Code directly with the Busy Clawd plugin hook attached
+  install-plugin    Install the plugin. From then on it starts together with T3 Code and stays up to date by itself.
+  uninstall-plugin  Remove the plugin
+  plugin-status     Show whether the plugin is installed and on
+  prepare-hotload   Only make the folder for T3 Code's "Custom frontend" function
+  bridge            Run the bridge until T3 Code closes (the installed plugin does this by itself)
   build             Generate a standalone T3 Code theme JSON file
   wardrobe          List all available presets, crews, hats, clothes, accessories, idles, and FX
   preview           Generate a self-contained HTML preview page
@@ -80,7 +79,6 @@ EXAMPLES
   t3-busy-clawd install --preset matrix
   t3-busy-clawd install --preset all
   t3-busy-clawd gui
-  t3-busy-clawd launch
   t3-busy-clawd install --crew blueTeam
   t3-busy-clawd install --hat glitchHood --clothes matrixCoat --accessory hackedMask
   t3-busy-clawd build --base ./t3-clawd.json --out ./t3-clawd-with-busy-clawd.json
@@ -251,6 +249,24 @@ async function runSprite([what, id], opts) {
   throw new Error('Use one of: sprite new <id> [--sheet], sprite check [id], sprite list, sprite preview <id>')
 }
 
+const PALETTE_STEPS = dir => `press Ctrl+K, select "Custom frontend", then "Configure...", and enter:\n  ${dir}`
+
+function printPluginStatus({ installed, frontend, isT3Open, dir }) {
+  if (!installed) return console.log('Busy Clawd is not installed. Run: t3-busy-clawd install-plugin')
+  const next = {
+    on: isT3Open ? 'He is in T3 Code now.' : 'Open T3 Code and he is there.',
+    'next start': `Close T3 Code and open it again when your agents are done.\nTo see him now, ${PALETTE_STEPS(dir)}`,
+    off: `He is off, because T3 Code shows its own interface. To turn him on, ${PALETTE_STEPS(dir)}`,
+    other: `T3 Code shows a different custom frontend, which stays as it is. To show Busy Clawd, ${PALETTE_STEPS(dir)}`,
+  }
+  console.log(`Busy Clawd is installed and starts together with T3 Code.\n${next[frontend]}`)
+}
+
+function printRemoved({ isShown }) {
+  console.log('Busy Clawd is removed. Your settings and sprites stay in ~/.config/t3-busy-clawd.')
+  if (isShown) console.log('T3 Code is open, so one step is left: press Ctrl+K, select "Custom frontend", then "Restore bundled frontend".')
+}
+
 export async function runCli(argv = process.argv.slice(2)) {
   const { command, rest, opts } = parseArgs(argv)
   if (!command || command === 'help' || opts.help) {
@@ -276,45 +292,19 @@ export async function runCli(argv = process.argv.slice(2)) {
     return
   }
 
-  if (command === 'install-plugin') {
-    const res = installPluginHook({ systemBin: opts['t3-bin'] })
-    if (opts.json) {
-      console.log(JSON.stringify(res, null, 2))
-      return
-    }
-    console.log(`Installed update-proof T3 Code startup hook (app.asar untouched):`)
-    console.log(`  Wrapper : ${res.wrapperBin}`)
-    if (res.desktopOverride) console.log(`  Desktop : ${res.desktopOverride}`)
-    console.log(`  Hook    : ${res.hookScript}`)
-    console.log(`Restart T3 Code to load the native Settings -> Busy Clawd tab, ticker, purple hyperspace, and universal FX.`)
-    return
-  }
+  if (command === 'bridge') return runBridge({ port: opts.port && Number(opts.port), baseDir: opts['base-dir'] })
 
-  if (command === 'uninstall-plugin') {
-    const res = uninstallPluginHook()
-    if (opts.json) {
-      console.log(JSON.stringify(res, null, 2))
-      return
-    }
-    if (res.removed.length === 0) {
-      console.log('No Busy Clawd startup hook files were installed.')
-    } else {
-      for (const f of res.removed) console.log(`Removed ${f}`)
-      console.log('Startup hook cleanly uninstalled. Restart T3 Code to revert.')
-    }
-    return
-  }
-
-  if (command === 'plugin-status') {
-    const st = getPluginHookStatus()
-    if (opts.json) {
-      console.log(JSON.stringify(st, null, 2))
-      return
-    }
-    console.log(`Busy Clawd Electron Plugin Hook: ${st.installed ? 'INSTALLED (update-proof)' : 'NOT INSTALLED'}`)
-    console.log(`  Wrapper : ${st.paths.wrapperBin} (${st.wrapperInstalled ? 'active' : 'missing'})`)
-    console.log(`  Desktop : ${st.paths.desktopOverride} (${st.desktopInstalled ? 'active' : 'missing'})`)
-    console.log(`  Target  : ${st.systemBin || '(not detected)'}`)
+  if (['install-plugin', 'uninstall-plugin', 'plugin-status'].includes(command)) {
+    const where = { baseDir: opts['base-dir'] }
+    const st =
+      command === 'install-plugin'
+        ? installPlugin({ ...where, ...(opts.asar ? { asarPath: resolve(opts.asar) } : {}) })
+        : command === 'uninstall-plugin'
+          ? uninstallPlugin(where)
+          : pluginStatus(where)
+    if (opts.json) console.log(JSON.stringify(st, null, 2))
+    else if (command === 'uninstall-plugin') printRemoved(st)
+    else printPluginStatus(st)
     return
   }
 
@@ -335,12 +325,6 @@ export async function runCli(argv = process.argv.slice(2)) {
     console.log(`  1. Press Ctrl+K (Command Palette) -> type "Custom frontend" -> "Configure..."`)
     console.log(`  2. Enter folder path: ${res.outDir}`)
     console.log(`  3. Switch back anytime via Command Palette -> "Custom frontend" -> "Restore bundled frontend".`)
-    return
-  }
-
-  if (command === 'launch') {
-    const res = launchT3WithPlugin({ systemBin: opts['t3-bin'] })
-    console.log(`Launched T3 Code (pid=${res.pid}) with Busy Clawd plugin hook attached.`)
     return
   }
 

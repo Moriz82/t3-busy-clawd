@@ -1,6 +1,6 @@
 # Quick start
 
-This procedure installs the plugin on Linux. For other systems, read [Installation](Installation.md).
+This procedure installs the plugin on Linux with systemd. For other systems, read [Installation](Installation.md).
 
 ## Before you start
 
@@ -27,11 +27,11 @@ You must have:
 
 3. Wait until your agents stop.
 4. Close T3 Code.
-5. Start T3 Code from the application menu.
+5. Start T3 Code again.
 
-**Result:** Clawd is on the message box.
+**Result:** Clawd is on the message box. From now on, the plugin starts together with T3 Code.
 
-If your agents must continue to operate, do not close T3 Code. Use [the procedure without a restart](Installation.md#install-without-a-restart).
+If your agents must continue to operate, do not close T3 Code. Use [the procedure without a restart](Installation.md#see-clawd-without-a-restart).
 
 ## Make your first changes
 

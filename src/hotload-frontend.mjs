@@ -1,30 +1,23 @@
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { findT3Asar } from './t3-app.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-
-const ASAR_CANDIDATES = [
-  '/opt/t3code-nightly-bin/resources/app.asar',
-  '/opt/t3code/resources/app.asar',
-  '/usr/lib/t3code/resources/app.asar',
-  '/Applications/T3 Code.app/Contents/Resources/app.asar',
-  '/Applications/T3 Code (Nightly).app/Contents/Resources/app.asar',
-]
-
-export function detectT3AsarPath() {
-  for (const p of ASAR_CANDIDATES) {
-    if (existsSync(p)) return p
-  }
-  return null
-}
 
 export function getDefaultHotloadDir({ home = homedir() } = {}) {
   const xdg = process.env.XDG_CONFIG_HOME
   const root = xdg ? join(xdg, 't3-busy-clawd') : join(home, '.config', 't3-busy-clawd')
   return join(root, 'hotload-frontend')
 }
+
+/** Left by the installer when T3 Code was open: its settings can change only after it closes. */
+export const turnOnMarker = () => join(getDefaultHotloadDir(), '..', 'turn-on')
+
+export const BRIDGE_PORT = 4194
+const BRIDGE_URL = `http://127.0.0.1:${BRIDGE_PORT}`
 
 /**
  * Extract a subtree (e.g., apps/server/dist/client) from an Electron app.asar archive using Node built-ins only.
@@ -74,58 +67,75 @@ export function extractAsarSubtree(asarPath, subtreeRel, destDir) {
   }
 }
 
+const ENGINE = resolve(__dirname, 'vendor-engine-browser.js')
+const PLUGIN = resolve(__dirname, 't3-renderer-plugin.js')
+const OPENING = '<!-- t3-busy-clawd -->'
+const CLOSING = '<!-- /t3-busy-clawd -->'
+
+/** What a folder was made from. When this changes, the folder is out of date. */
+function fingerprint(asarPath, bridgeUrl) {
+  const { mtimeMs, size } = statSync(asarPath)
+  const hash = createHash('sha256').update(JSON.stringify([asarPath, mtimeMs, size, bridgeUrl]))
+  return hash.update(readFileSync(ENGINE)).update(readFileSync(PLUGIN)).digest('hex')
+}
+
+const isOurs = dir => existsSync(join(dir, 't3bc')) || readdirSync(dir).length === 0
+
 /**
- * Stage a zero-restart Custom Frontend directory compatible with T3 Code's built-in
- * "Command Palette -> Custom frontend -> Configure..." action.
- * Never modifies app.asar and never restarts T3 Code or running agents.
+ * Make the folder for T3 Code's own "Custom frontend" function: a copy of its interface with our scripts in it.
+ * T3 Code's files stay as they are. An open T3 Code that shows this folder loads the new one by itself.
  */
 export function prepareHotloadFrontend({
-  asarPath = detectT3AsarPath(),
+  asarPath = findT3Asar(),
   outDir = getDefaultHotloadDir(),
-  bridgeUrl = 'http://127.0.0.1:4194',
+  bridgeUrl = BRIDGE_URL,
 } = {}) {
   if (!asarPath || !existsSync(asarPath)) {
-    throw new Error('Could not locate T3 Code app.asar automatically. Pass --asar <path>.')
+    throw new Error('T3 Code was not found. Open it and try again, or add --asar and the path to its app.asar.')
   }
-  const engineSrc = resolve(__dirname, 'vendor-engine-browser.js')
-  const pluginSrc = resolve(__dirname, 't3-renderer-plugin.js')
-  if (!existsSync(engineSrc) || !existsSync(pluginSrc)) {
-    throw new Error('Browser bundles missing. Run "npm run bundle-engine" first.')
-  }
+  if (existsSync(outDir) && !isOurs(outDir)) throw new Error(`${outDir} has other files in it. Use an empty folder.`)
 
-  rmSync(outDir, { recursive: true, force: true })
-  mkdirSync(outDir, { recursive: true })
+  // Built next to it and then swapped, so that T3 Code never sees half a folder.
+  const next = `${outDir}.new`
+  const old = `${outDir}.old`
+  rmSync(next, { recursive: true, force: true })
+  rmSync(old, { recursive: true, force: true })
+  const extractedFiles = extractAsarSubtree(asarPath, 'apps/server/dist/client', next)
 
-  const extractedFiles = extractAsarSubtree(asarPath, 'apps/server/dist/client', outDir)
-  const indexPath = join(outDir, 'index.html')
-  if (!existsSync(indexPath)) {
-    throw new Error(`Extracted frontend is missing index.html at ${indexPath}`)
-  }
+  mkdirSync(join(next, 't3bc'))
+  copyFileSync(ENGINE, join(next, 't3bc', 'vendor-engine-browser.js'))
+  copyFileSync(PLUGIN, join(next, 't3bc', 't3-renderer-plugin.js'))
+  writeFileSync(join(next, 't3bc', 'made-from'), fingerprint(asarPath, bridgeUrl))
 
-  const t3bcDir = join(outDir, 't3bc')
-  mkdirSync(t3bcDir, { recursive: true })
-  copyFileSync(engineSrc, join(t3bcDir, 'vendor-engine-browser.js'))
-  copyFileSync(pluginSrc, join(t3bcDir, 't3-renderer-plugin.js'))
-
+  const indexPath = join(next, 'index.html')
   const snippet = [
-    '<!-- t3-busy-clawd hotload plugin -->',
+    OPENING,
     `<script>window.__T3BC_BRIDGE_URL__=${JSON.stringify(bridgeUrl)};</script>`,
     '<script defer src="/t3bc/vendor-engine-browser.js"></script>',
     '<script defer src="/t3bc/t3-renderer-plugin.js"></script>',
-  ].join('\n    ')
+    CLOSING,
+  ].join('\n')
+  const html = readFileSync(indexPath, 'utf8')
+  if (!html.includes('</body>')) throw new Error("This version of T3 Code has an interface that the plugin does not know.")
+  writeFileSync(indexPath, html.replace('</body>', () => `${snippet}\n</body>`))
 
-  const origHtml = readFileSync(indexPath, 'utf8')
-  const patchedHtml = origHtml.includes('</body>')
-    ? origHtml.replace('</body>', `    ${snippet}\n  </body>`)
-    : `${origHtml}\n${snippet}\n`
-  writeFileSync(indexPath, patchedHtml, 'utf8')
+  if (existsSync(outDir)) renameSync(outDir, old)
+  renameSync(next, outDir)
+  rmSync(old, { recursive: true, force: true })
+  return { ok: true, outDir, indexPath: join(outDir, 'index.html'), asarPath, bridgeUrl, extractedFiles }
+}
 
-  return {
-    ok: true,
-    outDir,
-    indexPath,
-    asarPath,
-    bridgeUrl,
-    extractedFiles,
-  }
+/** Make the folder again if T3 Code or the plugin has changed since. */
+export function refreshFrontend({ asarPath = findT3Asar(), outDir = getDefaultHotloadDir(), bridgeUrl = BRIDGE_URL } = {}) {
+  const madeFrom = join(outDir, 't3bc', 'made-from')
+  if (asarPath && existsSync(madeFrom) && readFileSync(madeFrom, 'utf8') === fingerprint(asarPath, bridgeUrl)) return false
+  prepareHotloadFrontend({ asarPath, outDir, bridgeUrl })
+  return true
+}
+
+/** Take our scripts out of the folder. An open T3 Code then loads its plain interface. */
+export function stripFrontend(outDir = getDefaultHotloadDir()) {
+  const indexPath = join(outDir, 'index.html')
+  const [before, rest] = readFileSync(indexPath, 'utf8').split(OPENING)
+  if (rest) writeFileSync(indexPath, before + rest.split(CLOSING)[1])
 }

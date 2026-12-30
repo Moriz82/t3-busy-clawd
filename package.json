@@ -1,11 +1,11 @@
 {
   "name": "t3-busy-clawd",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A small pixel-art Clawd perched on T3 Code's message box who acts out what your agent is doing — adapted from samyin999/busy-clawd for T3 Code's native theme system.",
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.13.0"
   },
   "bin": {
     "t3-busy-clawd": "./bin/t3-busy-clawd.mjs"

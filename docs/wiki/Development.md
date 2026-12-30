@@ -18,7 +18,7 @@ You must have Node.js 22.13 or later. To build the browser files, you must also 
 1. Change the source files.
 2. If you changed `src/renderer` or `src/avatars`, run `npm run bundle-engine`.
 3. Run `npm test`.
-4. Reload T3 Code to see the change.
+4. To see the change, run `systemctl --user restart t3-busy-clawd-bridge`. T3 Code then loads the new files automatically.
 
 Do not change these files manually. The build makes them:
 
@@ -33,9 +33,10 @@ Do not change `vendor/busy-clawd`. It is a copy of the original project.
 | Path | Contents |
 | --- | --- |
 | `bin/`, `src/cli.mjs` | The terminal commands |
-| `src/t3-plugin-hook.cjs`, `src/plugin-install.mjs` | The startup hook and its installation |
-| `src/hotload-frontend.mjs` | The files for the custom frontend |
-| `src/gui.mjs` | The bridge |
+| `src/plugin-install.mjs` | The installation and the service |
+| `src/hotload-frontend.mjs` | The interface copy |
+| `src/t3-app.mjs` | Finds T3 Code and its **Custom frontend** setting |
+| `src/bridge.mjs`, `src/gui.mjs` | The bridge |
 | `src/watch.mjs`, `src/classify.mjs` | The T3 Code data and the current action |
 | `src/activity.mjs` | The list of actions |
 | `src/avatars/` | The characters |

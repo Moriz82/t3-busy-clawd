@@ -1,14 +1,12 @@
 # Installation
 
-There are three methods. Use only one of them to load the plugin.
+One command installs the plugin. After that, it operates automatically.
 
-| Method | Use it when | T3 Code restart |
-| --- | --- | --- |
-| [Startup hook](#install-the-startup-hook) | T3 Code must load the plugin each time it starts | Yes |
-| [Custom frontend](#install-without-a-restart) | Your agents must continue to operate | No |
-| [Theme only](#install-only-a-theme) | The plugin is not necessary | No |
-
-The author did the tests on Linux. The program also looks for T3 Code in the usual macOS folders. On Windows, you must give the path to T3 Code.
+| System | Procedure |
+| --- | --- |
+| Linux with systemd | [Install the plugin](#install-the-plugin) |
+| macOS | [Install the plugin](#install-the-plugin). The author did not test this. |
+| Windows, or Linux without systemd | [Install by hand](#install-by-hand). The author did not test this. |
 
 ## Before you start
 
@@ -21,9 +19,9 @@ cd t3-busy-clawd
 
 Keep this folder. The plugin loads its files from it.
 
-## Install the startup hook
+## Install the plugin
 
-1. Install the hook:
+1. Run this command:
 
    ```sh
    node bin/t3-busy-clawd.mjs install-plugin
@@ -31,64 +29,56 @@ Keep this folder. The plugin loads its files from it.
 
 2. Wait until your agents stop.
 3. Close T3 Code.
-4. Start T3 Code again:
-   - On Linux, use the application menu.
-   - On macOS, run `~/.local/bin/t3code-nightly`.
+4. Start T3 Code again.
 
-The command writes these files:
+**Result:** Clawd is on the message box.
 
-| File | Function |
+If the program cannot find T3 Code, open T3 Code. Then run the command again.
+
+The command does three things:
+
+| Item | Function |
 | --- | --- |
-| `~/.local/bin/t3code-nightly` | Starts T3 Code with the plugin |
-| `~/.local/share/applications/t3code.desktop` | Puts this launcher in the application menu (Linux only) |
+| `~/.config/t3-busy-clawd/hotload-frontend` | A copy of the T3 Code interface with the plugin in it |
+| The **Custom frontend** setting of T3 Code | Tells T3 Code to use this copy |
+| A service with the name `t3-busy-clawd-bridge` | Starts the [bridge](How-It-Operates.md) when T3 Code opens |
 
-The command does not change the files of T3 Code. Thus the plugin stays installed after an update of T3 Code.
+The command does not change the program files of T3 Code. After an update of T3 Code, the plugin makes a new copy of the interface automatically.
 
-If the program cannot find T3 Code, give the path:
+If you already use a different custom frontend, the command does not replace it.
 
-```sh
-node bin/t3-busy-clawd.mjs install-plugin --t3-bin /path/to/t3code
-```
+To see the status, run `node bin/t3-busy-clawd.mjs plugin-status`.
 
-To see the status of the hook, run `node bin/t3-busy-clawd.mjs plugin-status`.
+## See Clawd without a restart
 
-### Start T3 Code one time with the plugin
+Do this if your agents must continue to operate. First, run `install-plugin`.
 
-This command installs no files:
+1. In T3 Code, push `Ctrl+K`.
+2. Type `Custom frontend`.
+3. Select **Configure...**.
+4. Enter the folder path that `install-plugin` shows.
 
-```sh
-node bin/t3-busy-clawd.mjs launch
-```
+To go back, push `Ctrl+K`. Then select **Custom frontend** and **Restore bundled frontend**.
 
-On Windows, add `--t3-bin` and the path to T3 Code.
+## Install by hand
 
-## Install without a restart
+Use this procedure if `install-plugin` does not support your system.
 
-This method uses the **Custom frontend** function of T3 Code. Your agents continue to operate.
-
-1. Prepare the files:
+1. Prepare the files. If the program cannot find T3 Code, add `--asar` and the path to its `app.asar` file.
 
    ```sh
    node bin/t3-busy-clawd.mjs prepare-hotload
    ```
 
-2. Make a note of the folder path that the command shows.
-3. Start the bridge. Do not close this terminal:
+2. Start the bridge. Do not close this terminal:
 
    ```sh
    node bin/t3-busy-clawd.mjs gui --port 4194 --no-open
    ```
 
-4. In T3 Code, push `Ctrl+K`.
-5. Type `Custom frontend`.
-6. Select **Configure...**.
-7. Enter the folder path from step 2.
+3. Do the steps in [See Clawd without a restart](#see-clawd-without-a-restart).
 
-**Result:** Clawd is on the message box.
-
-To go back, push `Ctrl+K`. Then select **Custom frontend** and **Restore bundled frontend**.
-
-**Caution:** The folder contains a copy of the T3 Code interface. After each update of T3 Code, do steps 1 to 7 again. If you do not, T3 Code uses the old interface.
+**Caution:** Start the bridge each time you start your computer. After each update of T3 Code, do step 1 again. If you do not, T3 Code uses the old interface.
 
 ## Install only a theme
 
@@ -110,26 +100,30 @@ For more data, read [Themes](Themes.md).
    git pull
    ```
 
-3. If you use the startup hook, start T3 Code again.
-4. If you use the custom frontend, do [that procedure](#install-without-a-restart) again.
+3. Start T3 Code again. If you installed by hand, do [that procedure](#install-by-hand) again.
 
 If you move the folder, run `install-plugin` again.
 
+If you installed the plugin before version 1.1, run `install-plugin` one time. The old version did not operate in the usual T3 Code app.
+
 ## Remove the plugin
 
-1. Remove the startup hook:
+1. Close T3 Code.
+2. Remove the plugin:
 
    ```sh
    node bin/t3-busy-clawd.mjs uninstall-plugin
    ```
 
-2. If you installed a theme, remove it:
+3. If you installed a theme, remove it:
 
    ```sh
    node bin/t3-busy-clawd.mjs uninstall
    ```
 
-3. Start T3 Code again.
+4. Start T3 Code again.
+
+If T3 Code is open in step 2, push `Ctrl+K`. Then select **Custom frontend** and **Restore bundled frontend**.
 
 The `uninstall` command removes the `t3-busy-clawd` theme. For a different theme, add its name, for example `--id matrix`.
 

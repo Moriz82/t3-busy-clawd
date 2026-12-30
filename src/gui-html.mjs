@@ -902,20 +902,16 @@ export function renderGuiHtml() {
           </div>
         </section>
 
-        <!-- PANEL: LIVE WATCHER & PLUGIN HOOK -->
+        <!-- PANEL: LIVE WATCHER & PLUGIN -->
         <section class="panel" id="panel-watcher">
           <div class="section-card">
             <div class="row-between">
               <div>
-                <h2 class="section-title"><span class="status-dot" id="hook-dot"></span> Update-Proof T3 Code Startup Plugin</h2>
-                <p class="section-desc">Mounts a native "Busy Clawd" tab inside T3 Code Settings, runs the live ticker, tokens, purple hyperspace, and universal animations on ALL themes without ever touching app.asar.</p>
-              </div>
-              <div style="display:flex;gap:8px;">
-                <button class="btn btn-primary" id="btn-install-hook">Install Hook</button>
-                <button class="btn btn-danger" id="btn-uninstall-hook">Uninstall</button>
+                <h2 class="section-title"><span class="status-dot" id="plugin-dot"></span> T3 Code plugin</h2>
+                <p class="section-desc">Puts Clawd, the ticker, hyperspace and a Busy Clawd settings page in T3 Code, on every theme.</p>
               </div>
             </div>
-            <div class="section-desc" id="hook-readout">Checking startup hook status...</div>
+            <div class="section-desc" id="plugin-readout">Checking the plugin</div>
           </div>
 
           <div class="section-card">
@@ -1300,16 +1296,11 @@ function renderCustomQuips() {
   }
 }
 
-function updateHookUi(hk) {
-  if (!hk) return;
-  const dot = document.getElementById('hook-dot');
-  const rd = document.getElementById('hook-readout');
-  if (dot) dot.classList.toggle('on', Boolean(hk.installed));
-  if (rd) {
-    rd.textContent = hk.installed
-      ? 'Installed (update-proof): ' + hk.paths.wrapperBin + (hk.desktopInstalled ? ' + ' + hk.paths.desktopOverride : '')
-      : 'Not installed yet. Click "Install Hook" (never modifies app.asar) and restart T3 Code.';
-  }
+function updatePluginUi(plugin) {
+  document.getElementById('plugin-dot').classList.toggle('on', plugin.installed);
+  document.getElementById('plugin-readout').textContent = plugin.installed
+    ? 'Installed. It starts together with T3 Code.'
+    : 'Not installed. Run: node bin/t3-busy-clawd.mjs install-plugin';
 }
 
 function syncFormControls() {
@@ -1491,7 +1482,7 @@ async function init() {
   state.catalog = catalog;
   state.config = st.config;
   updateWatcherUi(st.watcher);
-  updateHookUi(st.pluginHook);
+  updatePluginUi(st.plugin);
 
   document.getElementById('pill-wardrobe').textContent = String(catalog.hat.length + catalog.clothes.length + catalog.accessory.length);
 
@@ -1688,17 +1679,6 @@ async function init() {
   document.getElementById('chk-fx-sound').onchange = e => { state.config.effects.sound = e.target.checked; saveLiveConfigOnly(); };
   document.getElementById('rng-fx-vol').oninput = e => { state.config.effects.soundVolume = Number(e.target.value); document.getElementById('lbl-fx-vol').textContent = Math.round(Number(e.target.value) * 100) + '%'; };
   document.getElementById('rng-fx-vol').onchange = () => saveLiveConfigOnly();
-
-  document.getElementById('btn-install-hook').onclick = async () => {
-    const res = await api('/api/plugin-hook', { action: 'install' });
-    updateHookUi(res.status);
-    toast('Update-proof startup hook installed! Restart T3 Code to activate.');
-  };
-  document.getElementById('btn-uninstall-hook').onclick = async () => {
-    const res = await api('/api/plugin-hook', { action: 'uninstall' });
-    updateHookUi(res.status);
-    toast('Startup hook uninstalled.');
-  };
 
   document.getElementById('btn-apply').onclick = () => applyTheme(false);
   document.getElementById('btn-export').onclick = async () => {

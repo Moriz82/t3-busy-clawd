@@ -9,7 +9,7 @@ import { addSprite, loadSprites, removeSprite, watchSprites } from './custom-spr
 import { CYBER_ITEM_META, registerCyberWardrobe } from './cyber-wardrobe.mjs'
 import { renderGuiHtml } from './gui-html.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
-import { getPluginHookStatus, installPluginHook, uninstallPluginHook } from './plugin-install.mjs'
+import { pluginStatus } from './plugin-install.mjs'
 import { encodePng, parseHexColor } from './png.mjs'
 import { ALL_CREWS, CUSTOM_CREWS, MAX_MINIS, MINIS_OVERFLOW_MODES, SCENE_ROWS, SPRITE_FX } from './sprites.mjs'
 import { buildColorTheme, buildTheme } from './theme.mjs'
@@ -320,7 +320,7 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         return sendJson(res, 200, {
           config: loadConfig(),
           watcher: watcher.status(),
-          pluginHook: getPluginHookStatus(),
+          plugin: pluginStatus({ baseDir }),
         })
       }
       if (req.method === 'GET' && url.pathname === '/api/config') {
@@ -365,15 +365,7 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
         return sendJson(res, 200, { ...snap, display })
       }
       if (req.method === 'GET' && url.pathname === '/api/plugin-status') {
-        return sendJson(res, 200, getPluginHookStatus())
-      }
-      if (req.method === 'POST' && url.pathname === '/api/plugin-hook') {
-        const body = await readJsonBody(req)
-        const result =
-          body.action === 'uninstall'
-            ? uninstallPluginHook()
-            : installPluginHook()
-        return sendJson(res, 200, result)
+        return sendJson(res, 200, pluginStatus({ baseDir }))
       }
       if (req.method === 'GET' && url.pathname === '/assets/vendor-engine-browser.js') {
         const assetPath = resolve(__dirname, 'vendor-engine-browser.js')

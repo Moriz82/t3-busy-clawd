@@ -1,220 +1,158 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
-import { spawn } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { getDefaultHotloadDir, refreshFrontend, stripFrontend, turnOnMarker } from './hotload-frontend.mjs'
+import { findT3Asar, frontendState, runningT3, t3ProfileDir, turnOffFrontend, turnOnFrontend } from './t3-app.mjs'
+import { resolveT3UserdataDir } from './watch.mjs'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-export const HOOK_SCRIPT_PATH = resolve(__dirname, 't3-plugin-hook.cjs')
-export const HOOK_MARKER = '# t3-busy-clawd-plugin-hook'
+const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 't3-busy-clawd.mjs')
+const NAME = 't3-busy-clawd-bridge'
+const LABEL = 'com.t3-busy-clawd.bridge'
+const isMac = process.platform === 'darwin'
 
-const SYSTEM_T3_BINS = [
-  '/usr/bin/t3code-nightly',
-  '/usr/bin/t3code',
-  '/opt/t3code-nightly-bin/AppRun',
-  '/opt/t3code-nightly-bin/t3code',
-  '/Applications/T3 Code.app/Contents/MacOS/T3 Code',
-  '/Applications/T3 Code (Nightly).app/Contents/MacOS/T3 Code (Nightly)',
-]
+/** Settings of the terminal that a service does not get by itself. */
+const passedOn = () => ['XDG_CONFIG_HOME', 'T3CODE_HOME'].filter(key => process.env[key]).map(key => [key, process.env[key]])
 
-const SYSTEM_DESKTOP_FILES = [
-  '/usr/share/applications/t3code.desktop',
-  '/usr/share/applications/t3code-nightly.desktop',
-]
+const unitDir = home => join(process.env.XDG_CONFIG_HOME || join(home, '.config'), 'systemd', 'user')
 
-export function detectSystemT3Binary() {
-  for (const candidate of SYSTEM_T3_BINS) {
-    if (existsSync(candidate)) return candidate
+/** The files that make the system start the bridge, as [path, text][]. */
+export function serviceFiles({ home = homedir(), userdataDir = resolveT3UserdataDir() } = {}) {
+  if (isMac) {
+    const xml = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    const env = passedOn().map(([key, value]) => `<key>${key}</key><string>${xml(value)}</string>`).join('')
+    return [[
+      join(home, 'Library', 'LaunchAgents', `${LABEL}.plist`),
+      `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>${LABEL}</string>
+<key>ProgramArguments</key><array>${[process.execPath, CLI, 'bridge'].map(arg => `<string>${xml(arg)}</string>`).join('')}</array>
+<key>EnvironmentVariables</key><dict>${env}</dict>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><true/>
+</dict></plist>
+`,
+    ]]
   }
-  return null
+  const plain = text => text.replace(/%/g, '%%')
+  const quoted = text => `"${plain(text).replace(/[\\"]/g, '\\$&')}"`
+  return [
+    [
+      join(unitDir(home), `${NAME}.service`),
+      `[Unit]
+Description=Busy Clawd bridge for T3 Code
+
+[Service]
+ExecStart=${[process.execPath, CLI].map(arg => quoted(arg).replace(/\$/g, '$$$$')).join(' ')} bridge
+${passedOn().map(([key, value]) => `Environment=${quoted(`${key}=${value}`)}\n`).join('')}Restart=on-failure
+RestartSec=2
+`,
+    ],
+    [
+      join(unitDir(home), `${NAME}.path`),
+      `[Unit]
+Description=Start the Busy Clawd bridge when T3 Code opens
+
+[Path]
+PathExists=${plain(join(t3ProfileDir({ home }), 'SingletonSocket'))}
+PathChanged=${plain(join(userdataDir, 'server-runtime.json'))}
+
+[Install]
+WantedBy=default.target
+`,
+    ],
+  ]
 }
 
-export function detectSystemDesktopFile() {
-  for (const candidate of SYSTEM_DESKTOP_FILES) {
-    if (existsSync(candidate)) return candidate
-  }
-  return null
-}
-
-export function getPluginInstallPaths({ home = homedir() } = {}) {
-  return {
-    hookScript: HOOK_SCRIPT_PATH,
-    binDir: join(home, '.local', 'bin'),
-    wrapperBin: join(home, '.local', 'bin', 't3code-nightly'),
-    desktopDir: join(home, '.local', 'share', 'applications'),
-    desktopOverride: join(home, '.local', 'share', 'applications', 't3code.desktop'),
-  }
-}
-
-function isManagedFile(filePath) {
-  if (!existsSync(filePath)) return false
+const run = (program, ...args) => execFileSync(program, args, { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
+const attempt = (...command) => {
   try {
-    return readFileSync(filePath, 'utf8').includes(HOOK_MARKER)
+    return run(...command)
   } catch {
-    return false
+    return null
   }
 }
 
-export function getPluginHookStatus({ home = homedir() } = {}) {
-  const paths = getPluginInstallPaths({ home })
-  const systemBin = detectSystemT3Binary()
-  const systemDesktop = detectSystemDesktopFile()
-  const wrapperInstalled = isManagedFile(paths.wrapperBin)
-  const desktopInstalled = isManagedFile(paths.desktopOverride)
-  const hookExists = existsSync(paths.hookScript)
+function startService(files) {
+  if (isMac) {
+    attempt('launchctl', 'bootout', `gui/${process.getuid()}/${LABEL}`)
+    run('launchctl', 'bootstrap', `gui/${process.getuid()}`, files[0][0])
+    return
+  }
+  // An older bridge can still run under this name.
+  attempt('systemctl', '--user', 'stop', `${NAME}.path`, `${NAME}.service`)
+  run('systemctl', '--user', 'daemon-reload')
+  run('systemctl', '--user', 'enable', '--now', `${NAME}.path`)
+}
 
+function stopService() {
+  if (isMac) attempt('launchctl', 'bootout', `gui/${process.getuid()}/${LABEL}`)
+  else attempt('systemctl', '--user', 'disable', '--now', `${NAME}.path`, `${NAME}.service`)
+}
+
+/** Version 1.0 put a launcher here that T3 Code ignores. Only files with its mark in them go. */
+function removeOldLauncher(home) {
+  for (const path of [join(home, '.local', 'bin', 't3code-nightly'), join(home, '.local', 'share', 'applications', 't3code.desktop')]) {
+    if (existsSync(path) && readFileSync(path, 'utf8').includes('# t3-busy-clawd-plugin-hook')) rmSync(path)
+  }
+}
+
+function checkSystem() {
+  const [major, minor] = process.versions.node.split('.').map(Number)
+  if (major < 22 || (major === 22 && minor < 13)) throw new Error(`Node.js 22.13 or later is necessary. This is ${process.versions.node}.`)
+  const isReady = isMac || (process.platform === 'linux' && attempt('systemctl', '--user', 'show-environment') !== null)
+  if (!isReady) throw new Error('This command needs macOS, or Linux with systemd. For other systems, read "Install by hand" in the wiki.')
+}
+
+/** Everything in one step: the interface, T3 Code's setting for it, and a service for the bridge. T3 Code's own files stay as they are. */
+export function installPlugin({ home = homedir(), baseDir, asarPath = findT3Asar() } = {}) {
+  checkSystem()
+  const userdataDir = resolveT3UserdataDir(baseDir)
+  const dir = getDefaultHotloadDir()
+  refreshFrontend({ asarPath, outDir: dir })
+  if (runningT3() && frontendState(userdataDir, dir) === 'off') writeFileSync(turnOnMarker(), '')
+  else turnOnFrontend(userdataDir, dir)
+
+  const files = serviceFiles({ home, userdataDir })
+  for (const [path, text] of files) {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, text)
+  }
+  startService(files)
+  removeOldLauncher(home)
+  return pluginStatus({ home, baseDir })
+}
+
+export function uninstallPlugin({ home = homedir(), baseDir } = {}) {
+  const userdataDir = resolveT3UserdataDir(baseDir)
+  const dir = getDefaultHotloadDir()
+  stopService()
+  for (const [path] of serviceFiles({ home, userdataDir })) rmSync(path, { force: true })
+  if (!isMac) attempt('systemctl', '--user', 'daemon-reload')
+  rmSync(turnOnMarker(), { force: true })
+  removeOldLauncher(home)
+
+  const isShown = Boolean(runningT3()) && frontendState(userdataDir, dir) === 'on'
+  if (isShown) stripFrontend(dir)
+  else {
+    turnOffFrontend(userdataDir, dir)
+    rmSync(dir, { recursive: true, force: true })
+  }
+  return { ...pluginStatus({ home, baseDir }), isShown }
+}
+
+/** frontend: 'on', 'off', 'other' (the user picked another one) or 'next start'. */
+export function pluginStatus({ home = homedir(), baseDir } = {}) {
+  const dir = getDefaultHotloadDir()
+  const files = serviceFiles({ home, userdataDir: resolveT3UserdataDir(baseDir) }).map(([path]) => path)
+  const state = frontendState(resolveT3UserdataDir(baseDir), dir)
   return {
-    installed: wrapperInstalled && hookExists,
-    wrapperInstalled,
-    desktopInstalled,
-    hookExists,
-    systemBin,
-    systemDesktop,
-    paths,
-    platform: process.platform,
-    updateProof: true,
-    patchesAppAsar: false,
+    installed: files.every(existsSync),
+    frontend: state === 'off' && existsSync(turnOnMarker()) ? 'next start' : state,
+    isT3Open: Boolean(runningT3()),
+    dir,
+    files,
   }
-}
-
-function buildWrapperScript(systemBin, hookScript) {
-  const escapedHook = hookScript.replace(/"/g, '\\"')
-  const escapedBin = systemBin.replace(/"/g, '\\"')
-  return [
-    '#!/usr/bin/env bash',
-    HOOK_MARKER,
-    '# Update-proof Electron startup hook for t3-busy-clawd.',
-    '# Never modifies T3 Code app.asar; survives T3 Code updates.',
-    `HOOK="${escapedHook}"`,
-    'if [ -f "$HOOK" ]; then',
-    '  export T3_BUSY_CLAWD_HOOK="$HOOK"',
-    '  case " ${NODE_OPTIONS:-} " in',
-    '    *"--require=$HOOK"*|*"--require $HOOK"*) ;;',
-    '    *) export NODE_OPTIONS="--require=$HOOK${NODE_OPTIONS:+ $NODE_OPTIONS}" ;;',
-    '  esac',
-    'fi',
-    `exec "${escapedBin}" "$@"`,
-    '',
-  ].join('\n')
-}
-
-function buildDesktopEntry(systemDesktopPath, wrapperBin) {
-  let content = ''
-  if (systemDesktopPath && existsSync(systemDesktopPath)) {
-    content = readFileSync(systemDesktopPath, 'utf8')
-    const lines = content.split(/\r?\n/).map(line => {
-      if (line.startsWith('Exec=')) {
-        const suffix = line.includes('%U') ? ' %U' : line.includes('%u') ? ' %u' : ''
-        return `Exec="${wrapperBin}"${suffix}`
-      }
-      if (line.startsWith('TryExec=')) {
-        return `TryExec=${wrapperBin}`
-      }
-      return line
-    })
-    return `${HOOK_MARKER}\n${lines.join('\n').trim()}\n`
-  }
-  return [
-    HOOK_MARKER,
-    '[Desktop Entry]',
-    'Name=T3 Code Nightly',
-    'Comment=Desktop control surface for local coding agents (with Busy Clawd plugin)',
-    `Exec="${wrapperBin}" %U`,
-    `TryExec=${wrapperBin}`,
-    'Terminal=false',
-    'Type=Application',
-    'Icon=t3code-nightly',
-    'StartupWMClass=com.t3tools.T3Code',
-    'Categories=Development;',
-    'MimeType=x-scheme-handler/t3code;',
-    '',
-  ].join('\n')
-}
-
-/**
- * Install the user-level update-proof Electron startup hook (~/.local/bin + ~/.local/share/applications).
- * Never modifies app.asar or system directories.
- */
-export function installPluginHook({ home = homedir(), systemBin: overrideBin } = {}) {
-  const paths = getPluginInstallPaths({ home })
-  if (!existsSync(paths.hookScript)) {
-    throw new Error(`Plugin hook script missing at ${paths.hookScript}`)
-  }
-  const systemBin = overrideBin || detectSystemT3Binary()
-  if (!systemBin) {
-    throw new Error(
-      'Could not locate T3 Code binary automatically. Pass --t3-bin <path> or use "t3-busy-clawd launch --t3-bin <path>".',
-    )
-  }
-
-  mkdirSync(paths.binDir, { recursive: true })
-  if (existsSync(paths.wrapperBin) && !isManagedFile(paths.wrapperBin)) {
-    throw new Error(`Refusing to overwrite unmanaged file at ${paths.wrapperBin}`)
-  }
-  writeFileSync(paths.wrapperBin, buildWrapperScript(systemBin, paths.hookScript), 'utf8')
-  chmodSync(paths.wrapperBin, 0o755)
-
-  let desktopWritten = false
-  if (process.platform === 'linux') {
-    mkdirSync(paths.desktopDir, { recursive: true })
-    if (!existsSync(paths.desktopOverride) || isManagedFile(paths.desktopOverride)) {
-      const systemDesktop = detectSystemDesktopFile()
-      writeFileSync(paths.desktopOverride, buildDesktopEntry(systemDesktop, paths.wrapperBin), 'utf8')
-      desktopWritten = true
-    }
-  }
-
-  return {
-    ok: true,
-    wrapperBin: paths.wrapperBin,
-    desktopOverride: desktopWritten ? paths.desktopOverride : null,
-    systemBin,
-    hookScript: paths.hookScript,
-    status: getPluginHookStatus({ home }),
-  }
-}
-
-/**
- * Cleanly uninstall only files created by t3-busy-clawd (verified by HOOK_MARKER).
- */
-export function uninstallPluginHook({ home = homedir() } = {}) {
-  const paths = getPluginInstallPaths({ home })
-  const removed = []
-  if (isManagedFile(paths.wrapperBin)) {
-    unlinkSync(paths.wrapperBin)
-    removed.push(paths.wrapperBin)
-  }
-  if (isManagedFile(paths.desktopOverride)) {
-    unlinkSync(paths.desktopOverride)
-    removed.push(paths.desktopOverride)
-  }
-  return {
-    ok: true,
-    removed,
-    status: getPluginHookStatus({ home }),
-  }
-}
-
-/**
- * Directly launch T3 Code with the Busy Clawd Electron startup hook attached (cross-platform).
- */
-export function launchT3WithPlugin({ systemBin: overrideBin, extraArgs = [] } = {}) {
-  const systemBin = overrideBin || detectSystemT3Binary()
-  if (!systemBin) {
-    throw new Error('Could not locate T3 Code binary. Pass --t3-bin <path>.')
-  }
-  const existing = process.env.NODE_OPTIONS || ''
-  const reqFlag = `--require=${HOOK_SCRIPT_PATH}`
-  const nodeOptions = existing.includes(HOOK_SCRIPT_PATH) ? existing : `${reqFlag}${existing ? ` ${existing}` : ''}`
-  const child = spawn(systemBin, extraArgs, {
-    detached: true,
-    stdio: 'ignore',
-    env: {
-      ...process.env,
-      T3_BUSY_CLAWD_HOOK: HOOK_SCRIPT_PATH,
-      NODE_OPTIONS: nodeOptions,
-    },
-  })
-  child.unref()
-  return { ok: true, pid: child.pid, systemBin, hookScript: HOOK_SCRIPT_PATH }
 }

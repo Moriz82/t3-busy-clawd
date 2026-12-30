@@ -12,19 +12,18 @@ To see the help text, use `--help`.
 
 | Command | Function |
 | --- | --- |
-| `install-plugin` | Installs the startup hook |
-| `uninstall-plugin` | Removes the startup hook |
-| `plugin-status` | Shows the status of the startup hook |
-| `launch` | Starts T3 Code with the plugin and installs no files |
-| `prepare-hotload` | Makes the folder for the **Custom frontend** function |
+| `install-plugin` | Installs the plugin. It then starts together with T3 Code. |
+| `uninstall-plugin` | Removes the plugin |
+| `plugin-status` | Shows if the plugin is installed and on |
+| `prepare-hotload` | Only makes the folder for the **Custom frontend** function |
+| `bridge` | Starts the bridge until T3 Code closes. The service uses this command. |
 | `gui` | Starts the bridge and a settings page in the browser |
 
 | Option | Commands | Function |
 | --- | --- | --- |
-| `--t3-bin <path>` | `install-plugin`, `launch` | The path to T3 Code |
-| `--asar <path>` | `prepare-hotload` | The path to `app.asar` of T3 Code |
+| `--asar <path>` | `install-plugin`, `prepare-hotload` | The path to `app.asar` of T3 Code |
 | `--out <path>` | `prepare-hotload` | The folder for the files |
-| `--port <number>` | `gui`, `prepare-hotload` | The port of the bridge. The default is 4193 for `gui` and 4194 for `prepare-hotload`. |
+| `--port <number>` | `gui`, `bridge`, `prepare-hotload` | The port of the bridge. The default is 4193 for `gui` and 4194 for the others. |
 | `--no-open` | `gui` | Does not open the browser |
 
 ## Sprites
@@ -85,6 +84,6 @@ These options are for `watch`:
 | --- | --- |
 | `subagents` | Shows the active subagents |
 
-If T3 Code keeps its data in a different folder, add `--base-dir <path>`. You can use this option with `gui`, `install`, `uninstall`, `subagents` and `watch`.
+If T3 Code keeps its data in a different folder, add `--base-dir <path>`. You can use this option with `install-plugin`, `uninstall-plugin`, `plugin-status`, `bridge`, `gui`, `install`, `uninstall`, `subagents` and `watch`.
 
-For JSON output, add `--json`. You can use this option with `subagents`, `wardrobe`, `sprite list` and the commands for the startup hook.
+For JSON output, add `--json`. You can use this option with `subagents`, `wardrobe`, `sprite list` and the commands for the plugin.

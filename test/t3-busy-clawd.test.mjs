@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -9,8 +8,6 @@ import test from 'node:test'
 import { DEFAULT_QUIPS, normalizeConfig, resolveQuipPool } from '../src/config.mjs'
 import { CYBER_ITEM_META } from '../src/cyber-wardrobe.mjs'
 import { buildCatalog, startGuiServer } from '../src/gui.mjs'
-import { detectT3AsarPath, prepareHotloadFrontend } from '../src/hotload-frontend.mjs'
-import { HOOK_SCRIPT_PATH, getPluginHookStatus, installPluginHook, uninstallPluginHook } from '../src/plugin-install.mjs'
 import { encodePng } from '../src/png.mjs'
 import { FRAME_COLS, MAX_MINIS, SCENE_ROWS, renderMainSpriteSheet, renderMinisSpriteSheet, resolveWardrobe } from '../src/sprites.mjs'
 import {
@@ -343,61 +340,6 @@ test('config normalization and custom quips resolution respect excludeDefaults a
 
   const fallbackEmpty = resolveQuipPool({ customQuips: [], excludeDefaults: true })
   assert.deepEqual(fallbackEmpty, ['Working...'])
-})
-
-test('plugin-install creates update-proof user wrapper without touching system files and uninstalls cleanly', () => {
-  const fakeHome = mkdtempSync(join(tmpdir(), 't3bc-home-'))
-  try {
-    const fakeBin = join(fakeHome, 'fake-t3code')
-    writeFileSync(fakeBin, '#!/bin/sh\necho ok\n', { mode: 0o755 })
-
-    const before = getPluginHookStatus({ home: fakeHome })
-    assert.equal(before.installed, false)
-
-    const res = installPluginHook({ home: fakeHome, systemBin: fakeBin })
-    assert.equal(res.ok, true)
-    assert.equal(res.status.installed, true)
-    assert.ok(existsSync(res.wrapperBin))
-    assert.ok((statSync(res.wrapperBin).mode & 0o111) !== 0)
-
-    const removed = uninstallPluginHook({ home: fakeHome })
-    assert.equal(removed.ok, true)
-    assert.equal(removed.status.installed, false)
-    assert.equal(existsSync(res.wrapperBin), false)
-  } finally {
-    rmSync(fakeHome, { recursive: true, force: true })
-  }
-})
-
-test('t3-plugin-hook.cjs immediately scrubs its own --require from NODE_OPTIONS and preserves unrelated flags', () => {
-  const output = execFileSync(
-    process.execPath,
-    ['-e', 'console.log(JSON.stringify(process.env.NODE_OPTIONS || ""))'],
-    {
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        NODE_OPTIONS: `--require=${HOOK_SCRIPT_PATH} --max-old-space-size=4096`,
-      },
-    },
-  ).trim()
-  assert.equal(JSON.parse(output), '--max-old-space-size=4096')
-})
-
-test('prepareHotloadFrontend stages T3 client assets + same-origin Busy Clawd scripts when app.asar exists', () => {
-  const asar = detectT3AsarPath()
-  if (!asar) return
-  const outDir = mkdtempSync(join(tmpdir(), 't3bc-hotload-'))
-  try {
-    const res = prepareHotloadFrontend({ asarPath: asar, outDir, bridgeUrl: 'http://127.0.0.1:4194' })
-    assert.equal(res.ok, true)
-    assert.ok(res.extractedFiles > 10)
-    assert.ok(existsSync(join(outDir, 'index.html')))
-    assert.ok(existsSync(join(outDir, 't3bc', 'vendor-engine-browser.js')))
-    assert.ok(existsSync(join(outDir, 't3bc', 't3-renderer-plugin.js')))
-  } finally {
-    rmSync(outDir, { recursive: true, force: true })
-  }
 })
 
 function telemetryDb() {

@@ -25,7 +25,7 @@ cd t3-busy-clawd
 node bin/t3-busy-clawd.mjs install-plugin
 ```
 
-Restart T3 Code, then open **Settings → Busy Clawd** to change anything. Agents still running? [Install without a restart](https://github.com/Moriz82/t3-busy-clawd/wiki/Installation#install-without-a-restart).
+Restart T3 Code and he is there. From then on he starts with T3 Code and keeps up with its updates by himself. Change anything in **Settings → Busy Clawd**. Agents still running? [See him without a restart](https://github.com/Moriz82/t3-busy-clawd/wiki/Installation#see-clawd-without-a-restart).
 
 ## Look
 

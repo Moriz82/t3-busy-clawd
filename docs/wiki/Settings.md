@@ -90,4 +90,4 @@ These are the effects:
 | Section | Function |
 | --- | --- |
 | **Show Busy Clawd** | Sets the full plugin to on or off |
-| **Startup hook** | Installs or removes the [startup hook](Installation.md#install-the-startup-hook) |
+| **Installation** | Shows if the plugin starts together with T3 Code, and the command to install or remove it |

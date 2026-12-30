@@ -12,19 +12,20 @@ flowchart LR
 
 | Part | Function |
 | --- | --- |
-| Startup hook | Loads the plugin when T3 Code starts |
+| Interface copy | A copy of the T3 Code interface that loads the plugin |
+| Service | Starts the bridge when T3 Code opens |
 | Bridge | Reads the data and the settings, and gives them to the plugin |
 | Plugin | Draws the characters and the settings tab in the T3 Code window |
 | Theme | Gives colors and a simple Clawd. This part is optional. |
 
-## The startup hook
+## When T3 Code starts
 
-1. The launcher starts T3 Code with a `NODE_OPTIONS` value. This value loads the hook.
-2. The hook immediately removes its part of this value. Thus terminals and agents do not get it.
-3. The hook starts the bridge, or uses a bridge that is active on port 4193.
-4. The hook loads the plugin in the T3 Code window.
+1. T3 Code shows the interface copy. This is the **Custom frontend** function of T3 Code.
+2. The service sees that T3 Code is open and starts the bridge.
+3. The bridge compares the interface copy with T3 Code. If T3 Code or the plugin has an update, the bridge makes a new copy. T3 Code then loads the new copy.
+4. When T3 Code closes, the bridge stops.
 
-If the hook has an error, T3 Code starts without the plugin. The hook does not change `app.asar`.
+If the interface copy is missing, T3 Code shows its own interface. If the bridge is off, Clawd stays on the message box, but he knows only what is on the screen.
 
 ## The current action
 
@@ -44,4 +45,4 @@ Many steps are very short. Thus the plugin continues to show a completed step fo
 
 ## After a T3 Code update
 
-The startup hook does not change T3 Code, so an update does not remove it. The plugin finds the message box and the settings in the T3 Code window. If an update changes these parts, the plugin can stop until it gets an update too. In that condition, T3 Code continues to operate.
+The plugin makes a new interface copy automatically. The plugin finds the message box and the settings in the T3 Code window. If an update changes these parts, the plugin can stop until it gets an update too. In that condition, T3 Code continues to operate.
