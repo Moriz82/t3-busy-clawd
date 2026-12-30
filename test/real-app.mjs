@@ -78,6 +78,10 @@ copyFileSync(database, join(userdata, 'statev2.sqlite'))
 console.log('1. Install, then open T3 Code')
 console.log(cli('install-plugin'))
 assert.equal(frontendState(userdata, ours), 'on')
+if (process.platform === 'win32') {
+  const entry = execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 't3-busy-clawd-bridge'], { encoding: 'utf8' })
+  assert.match(entry, /wscript\.exe \/\/B \/\/E:JScript "[A-Z]:\\[^"]+\\start-bridge\.js"/)
+}
 let t3 = await openT3()
 await until('the bridge answers', bridgeAnswers)
 await until('the plugin is in the window and has its data', () => t3.look(PLUGIN))
