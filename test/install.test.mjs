@@ -18,10 +18,12 @@ afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
 
 const read = (...path) => readFileSync(join(dir, ...path), 'utf8')
 
-/** An app.asar with only an interface in it. */
+/** An app.asar with only an interface in it, and one file next to it. */
 function writeAsar(path, html) {
   const body = Buffer.from(html)
-  const file = { files: { 'index.html': { size: body.length, offset: '0' } } }
+  const file = { files: { 'index.html': { size: body.length, offset: '0' }, 'big.wasm': { size: 5, unpacked: true } } }
+  mkdirSync(join(`${path}.unpacked`, 'apps', 'server', 'dist', 'client'), { recursive: true })
+  writeFileSync(join(`${path}.unpacked`, 'apps', 'server', 'dist', 'client', 'big.wasm'), 'large')
   const tree = ['client', 'dist', 'server', 'apps'].reduce((inner, name) => ({ files: { [name]: inner } }), file)
   const json = Buffer.from(JSON.stringify(tree))
   const head = Buffer.alloc(16)
@@ -39,12 +41,13 @@ test('the folder is made again only when T3 Code has changed, and can go back to
   assert.equal(refreshFrontend({ asarPath, outDir }), true)
   assert.match(read('frontend', 'index.html'), /one[^]*4194[^]*t3-renderer-plugin\.js[^]*<\/body>/)
   assert.ok(existsSync(join(outDir, 't3bc', 't3-renderer-plugin.js')))
+  assert.equal(read('frontend', 'big.wasm'), 'large')
   assert.equal(refreshFrontend({ asarPath, outDir }), false)
 
   writeAsar(asarPath, '<body>a new version</body>')
   assert.equal(refreshFrontend({ asarPath, outDir }), true)
   assert.match(read('frontend', 'index.html'), /a new version/)
-  assert.deepEqual(readdirSync(dir).sort(), ['app.asar', 'frontend'])
+  assert.deepEqual(readdirSync(dir).sort(), ['app.asar', 'app.asar.unpacked', 'frontend'])
 
   stripFrontend(outDir)
   assert.equal(read('frontend', 'index.html').replace(/\s/g, ''), '<body>anewversion</body>')

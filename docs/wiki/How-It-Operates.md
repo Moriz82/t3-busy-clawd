@@ -13,7 +13,7 @@ flowchart LR
 | Part | Function |
 | --- | --- |
 | Interface copy | A copy of the T3 Code interface that loads the plugin |
-| Service | Starts the bridge when T3 Code opens |
+| Service | Starts the [bridge](Installation.md#how-the-bridge-starts) |
 | Bridge | Reads the data and the settings, and gives them to the plugin |
 | Plugin | Draws the characters and the settings tab in the T3 Code window |
 | Theme | Gives colors and a simple Clawd. This part is optional. |
@@ -21,9 +21,9 @@ flowchart LR
 ## When T3 Code starts
 
 1. T3 Code shows the interface copy. This is the **Custom frontend** function of T3 Code.
-2. The service sees that T3 Code is open and starts the bridge.
+2. The bridge sees that T3 Code is open.
 3. The bridge compares the interface copy with T3 Code. If T3 Code or the plugin has an update, the bridge makes a new copy. T3 Code then loads the new copy.
-4. When T3 Code closes, the bridge stops.
+4. When T3 Code closes, the bridge stops. On systems other than Linux with systemd, a new bridge then waits for T3 Code.
 
 If the interface copy is missing, T3 Code shows its own interface. If the bridge is off, Clawd stays on the message box, but he knows only what is on the screen.
 

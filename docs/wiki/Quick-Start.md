@@ -1,6 +1,6 @@
 # Quick start
 
-This procedure installs the plugin on Linux with systemd. For other systems, read [Installation](Installation.md).
+This procedure installs the plugin on Linux, macOS and Windows. For more data, read [Installation](Installation.md).
 
 ## Before you start
 

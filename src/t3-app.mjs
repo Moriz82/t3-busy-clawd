@@ -30,7 +30,7 @@ export function runningT3(profileDir = t3ProfileDir()) {
   }
 }
 
-/** Every folder in which an installer puts apps, and where an app has its app.asar. */
+/** Every folder in which an installer puts apps, and the archive in an app that has the interface in it. */
 function installedAsars() {
   const env = process.env
   const places = isWindows
@@ -38,7 +38,7 @@ function installedAsars() {
     : isMac
       ? ['/Applications', join(homedir(), 'Applications')]
       : ['/opt', '/usr/lib', '/usr/share']
-  const inside = isMac ? join('Contents', 'Resources', 'app.asar') : join('resources', 'app.asar')
+  const inside = isWindows ? join('resources', 'server.asar') : isMac ? join('Contents', 'Resources', 'app.asar') : join('resources', 'app.asar')
   return places
     .filter(place => place && existsSync(place))
     .flatMap(place => readdirSync(place).filter(name => /t3/i.test(name)).map(name => join(place, name, inside)))

@@ -21,13 +21,13 @@ node bin/t3-busy-clawd.mjs plugin-status
 | Problem | Solution |
 | --- | --- |
 | There is no **Busy Clawd** item in **Settings** | The plugin is not active. Do the steps in the table above. |
-| The settings show "Cannot reach the bridge" | Run `install-plugin` again. If you installed by hand, start the bridge. |
+| The settings show "Cannot reach the bridge" | Run `install-plugin` again. |
 | Clawd does not show the work of the agent | Make sure that Node.js is 22.13 or later. Then start the bridge again. |
 | Hyperspace does not start | It starts only with Ultracode or a workflow. To change this, use **When it appears**. |
 | Hyperspace starts too frequently | Set **When it appears** to **Ultracode and workflows**. |
 | Hyperspace and Matrix rain do not move | Your system is set to reduce motion. |
 | The helpers have no outfits | On the **Subagents** tab, set **Dress every helper** to on. |
-| T3 Code looks old after an update | Run `install-plugin` again. If you installed by hand, do [that procedure](Installation.md#install-by-hand) again. |
+| T3 Code looks old after an update | Run `install-plugin` again. |
 | `install-plugin` cannot find T3 Code | Open T3 Code. Then run the command again. |
 | Your sprite is not in the list | Run `node bin/t3-busy-clawd.mjs sprite check`. |
 

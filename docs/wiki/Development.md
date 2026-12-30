@@ -18,7 +18,7 @@ You must have Node.js 22.13 or later. To build the browser files, you must also 
 1. Change the source files.
 2. If you changed `src/renderer` or `src/avatars`, run `npm run bundle-engine`.
 3. Run `npm test`.
-4. To see the change, run `systemctl --user restart t3-busy-clawd-bridge`. T3 Code then loads the new files automatically.
+4. To see the change, run `install-plugin` again. T3 Code then loads the new files automatically.
 
 Do not change these files manually. The build makes them:
 
@@ -33,7 +33,8 @@ Do not change `vendor/busy-clawd`. It is a copy of the original project.
 | Path | Contents |
 | --- | --- |
 | `bin/`, `src/cli.mjs` | The terminal commands |
-| `src/plugin-install.mjs` | The installation and the service |
+| `src/plugin-install.mjs` | The installation |
+| `src/service.mjs` | The start of the bridge on each system |
 | `src/hotload-frontend.mjs` | The interface copy |
 | `src/t3-app.mjs` | Finds T3 Code and its **Custom frontend** setting |
 | `src/bridge.mjs`, `src/gui.mjs` | The bridge |
@@ -43,7 +44,7 @@ Do not change `vendor/busy-clawd`. It is a copy of the original project.
 | `src/renderer/` | The plugin in the T3 Code window |
 | `src/renderer/settings/` | The settings tab |
 | `src/theme.mjs`, `src/palettes.mjs` | The themes |
-| `test/` | The tests |
+| `test/` | The tests. `test/real-app.mjs` installs the plugin in the real T3 Code. GitHub runs it on Linux, macOS and Windows. |
 
 ## Add a built-in character
 

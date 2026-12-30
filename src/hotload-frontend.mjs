@@ -43,24 +43,26 @@ export function extractAsarSubtree(asarPath, subtreeRel, destDir) {
     }
 
     let extractedCount = 0
-    const walk = (curr, outDir) => {
-      if (!curr.files) return
+    const walk = (curr, outDir, path) => {
       mkdirSync(outDir, { recursive: true })
       for (const [name, entry] of Object.entries(curr.files)) {
         const target = join(outDir, name)
+        const inside = join(path, name)
         if (entry.files) {
-          walk(entry, target)
-        } else if (entry.size != null && entry.offset != null && !entry.unpacked) {
-          const buf = Buffer.alloc(entry.size)
-          if (entry.size > 0) {
-            readSync(fd, buf, 0, entry.size, baseOffset + Number(entry.offset))
-          }
-          writeFileSync(target, buf)
-          extractedCount++
+          walk(entry, target, inside)
+          continue
         }
+        // Some large files are not in the archive but next to it.
+        if (entry.unpacked) copyFileSync(join(`${asarPath}.unpacked`, inside), target)
+        else {
+          const buf = Buffer.alloc(entry.size)
+          if (entry.size > 0) readSync(fd, buf, 0, entry.size, baseOffset + Number(entry.offset))
+          writeFileSync(target, buf)
+        }
+        extractedCount++
       }
     }
-    walk(node, destDir)
+    walk(node, destDir, subtreeRel)
     return extractedCount
   } finally {
     closeSync(fd)

@@ -17,7 +17,7 @@ Open [the offline replay](docs/night-shift.html) from disk. Watch a synthetic ho
 
 ## Quick start
 
-You need the T3 Code desktop app and Node.js 22.13 or later.
+You need the T3 Code desktop app and Node.js 22.13 or later, on Linux, macOS or Windows.
 
 ```sh
 git clone https://github.com/Moriz82/t3-busy-clawd.git

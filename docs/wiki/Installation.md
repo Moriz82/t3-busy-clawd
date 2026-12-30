@@ -1,12 +1,6 @@
 # Installation
 
-One command installs the plugin. After that, it operates automatically.
-
-| System | Procedure |
-| --- | --- |
-| Linux with systemd | [Install the plugin](#install-the-plugin) |
-| macOS | [Install the plugin](#install-the-plugin). The author did not test this. |
-| Windows, or Linux without systemd | [Install by hand](#install-by-hand). The author did not test this. |
+One command installs the plugin on Linux, macOS and Windows. After that, it operates automatically. It does not need administrator rights.
 
 ## Before you start
 
@@ -33,7 +27,7 @@ Keep this folder. The plugin loads its files from it.
 
 **Result:** Clawd is on the message box.
 
-If the program cannot find T3 Code, open T3 Code. Then run the command again.
+If the program cannot find T3 Code, open T3 Code. Then run the command again. For an AppImage, this is always necessary.
 
 The command does three things:
 
@@ -41,7 +35,7 @@ The command does three things:
 | --- | --- |
 | `~/.config/t3-busy-clawd/hotload-frontend` | A copy of the T3 Code interface with the plugin in it |
 | The **Custom frontend** setting of T3 Code | Tells T3 Code to use this copy |
-| A service with the name `t3-busy-clawd-bridge` | Starts the [bridge](How-It-Operates.md) when T3 Code opens |
+| A service with the name `t3-busy-clawd-bridge` | Starts the [bridge](How-It-Operates.md) |
 
 The command does not change the program files of T3 Code. After an update of T3 Code, the plugin makes a new copy of the interface automatically.
 
@@ -53,32 +47,25 @@ To see the status, run `node bin/t3-busy-clawd.mjs plugin-status`.
 
 Do this if your agents must continue to operate. First, run `install-plugin`.
 
-1. In T3 Code, push `Ctrl+K`.
+1. In T3 Code, push `Ctrl+K`. On macOS, push `Cmd+K`.
 2. Type `Custom frontend`.
 3. Select **Configure...**.
 4. Enter the folder path that `install-plugin` shows.
 
 To go back, push `Ctrl+K`. Then select **Custom frontend** and **Restore bundled frontend**.
 
-## Install by hand
+## How the bridge starts
 
-Use this procedure if `install-plugin` does not support your system.
+`install-plugin` uses the function that your system has:
 
-1. Prepare the files. If the program cannot find T3 Code, add `--asar` and the path to its `app.asar` file.
+| System | Function | The bridge starts |
+| --- | --- | --- |
+| Linux with systemd | A user service in `~/.config/systemd/user` | When T3 Code opens |
+| Linux without systemd | An entry in `~/.config/autostart` | When you log in |
+| macOS | A launch agent in `~/Library/LaunchAgents` | When you log in |
+| Windows | An entry in the `Run` key of your user account | When you log in |
 
-   ```sh
-   node bin/t3-busy-clawd.mjs prepare-hotload
-   ```
-
-2. Start the bridge. Do not close this terminal:
-
-   ```sh
-   node bin/t3-busy-clawd.mjs gui --port 4194 --no-open
-   ```
-
-3. Do the steps in [See Clawd without a restart](#see-clawd-without-a-restart).
-
-**Caution:** Start the bridge each time you start your computer. After each update of T3 Code, do step 1 again. If you do not, T3 Code uses the old interface.
+On Linux without systemd, your desktop must support autostart entries. If it does not, start `~/.config/t3-busy-clawd/start-bridge.sh` when you log in.
 
 ## Install only a theme
 
@@ -100,7 +87,7 @@ For more data, read [Themes](Themes.md).
    git pull
    ```
 
-3. Start T3 Code again. If you installed by hand, do [that procedure](#install-by-hand) again.
+3. Start T3 Code again.
 
 If you move the folder, run `install-plugin` again.
 
