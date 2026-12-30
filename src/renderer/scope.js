@@ -34,3 +34,11 @@ export function hyperspaceTitle(state) {
   if (state.workflows?.length > 0) return 'Workflow'
   return state.ultracode ? 'Ultracode' : 'Agents at work'
 }
+
+/**
+ * The model's name on the message box, such as 'Opus 5.6'. The bridge knows only this computer's threads, so for a thread on a
+ * linked machine, or while the bridge is off, this is all there is to go by.
+ */
+export function modelOnScreen(composerForm) {
+  return composerForm?.querySelector('[data-chat-provider-model-picker-label]')?.textContent.trim() || null
+}

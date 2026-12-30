@@ -21,7 +21,8 @@ import {
   buildTheme,
   patchThemeLiveOverride,
 } from '../src/theme.mjs'
-import { hyperspaceShouldRun, hyperspaceTitle, routeFromLocation, threadIdFromLocation } from '../src/renderer/scope.js'
+import { resolveAvatarId } from '../src/avatars/index.js'
+import { hyperspaceShouldRun, hyperspaceTitle, modelOnScreen, routeFromLocation, threadIdFromLocation } from '../src/renderer/scope.js'
 import { classifyToolName, computeSubagentDisplay, mapTurnItemToScene, queryLiveTelemetry } from '../src/watch.mjs'
 
 // T3 Code server's exact remote-CSS rejection regexes (from environmentTheme.mjs)
@@ -451,6 +452,18 @@ test('queryLiveTelemetry extracts split input/output tokens, workflows, subagent
   assert.ok(snap.interactions.some(e => e.kind === 'delegate'))
   assert.ok(snap.activityIntensity > 0.5)
   db.close()
+})
+
+test('modelOnScreen reads the label on the message box, and it is enough to draw the right character', () => {
+  const box = text => ({ querySelector: q => (q === '[data-chat-provider-model-picker-label]' && text !== null ? { textContent: text } : null) })
+  assert.equal(modelOnScreen(box(' Opus 5.6 ')), 'Opus 5.6')
+  assert.equal(modelOnScreen(box('')), null)
+  assert.equal(modelOnScreen(box(null)), null)
+  assert.equal(modelOnScreen(null), null)
+  const drawn = label => resolveAvatarId({ driver: null, provider: null, model: modelOnScreen(box(label)) }, {})
+  assert.equal(drawn('Opus 5.6'), 'opus')
+  assert.equal(drawn('GPT-6.3 Astra'), 'astra')
+  assert.equal(drawn('Gemini 4 Neon'), 'neon')
 })
 
 test('threadIdFromLocation reads the thread from hash routes (desktop) and path routes (web)', () => {

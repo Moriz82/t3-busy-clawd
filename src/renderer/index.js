@@ -1,6 +1,6 @@
 import { ACTIONS } from '../activity.mjs'
 import { dressEveryone, setCustomAvatars } from '../avatars/index.js'
-import { hyperspaceShouldRun, threadIdFromLocation } from './scope.js'
+import { hyperspaceShouldRun, modelOnScreen, threadIdFromLocation } from './scope.js'
 import { RetroSoundEngine } from './audio.js'
 import { ClawdCanvasController } from './clawd-canvas.js'
 import { HyperspaceAndRainController } from './hyperspace.js'
@@ -312,6 +312,7 @@ function bootBusyClawdRenderer() {
       mergedState = {
         ...telemetry,
         threadId,
+        model: telemetry.model ?? modelOnScreen(composerForm),
         working,
         scene,
         action,
