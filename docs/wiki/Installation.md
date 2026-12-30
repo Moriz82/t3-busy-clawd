@@ -13,6 +13,8 @@ cd t3-busy-clawd
 
 Keep this folder. The plugin loads its files from it.
 
+On macOS, do not put this folder in Desktop, Documents, Downloads, iCloud Drive or on an external disk. macOS does not let the plugin read these places.
+
 ## Install the plugin
 
 1. Run this command:

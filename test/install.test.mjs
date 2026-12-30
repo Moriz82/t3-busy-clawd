@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { prepareHotloadFrontend, refreshFrontend, stripFrontend } from '../src/hotload-frontend.mjs'
-import { bridgeService } from '../src/service.mjs'
+import { bridgeService, isPrivateOnMac } from '../src/service.mjs'
 import { frontendState, runningT3, turnOffFrontend, turnOnFrontend } from '../src/t3-app.mjs'
 
 const CLI = fileURLToPath(new URL('../bin/t3-busy-clawd.mjs', import.meta.url))
@@ -114,6 +114,12 @@ test('each system gets a file that starts the bridge', () => {
   const [[, windows]] = filesOf('windows')
   assert.match(windows, /shell\.Run\(".*bridge\\" \\"--while.*", 0, true\)/)
   assert.doesNotMatch(windows, /[^\x00-\x7f]/)
+})
+
+test('macOS keeps background programs out of some folders', () => {
+  assert.equal(isPrivateOnMac('/Users/a/Documents/t3-busy-clawd/bin/x.mjs', '/Users/a'), true)
+  assert.equal(isPrivateOnMac('/Volumes/Disk/t3-busy-clawd/bin/x.mjs', '/Users/a'), true)
+  assert.equal(isPrivateOnMac('/Users/a/t3-busy-clawd/bin/x.mjs', '/Users/a'), false)
 })
 
 test('one command installs everything and one removes it again', { skip: process.platform !== 'linux' }, () => {

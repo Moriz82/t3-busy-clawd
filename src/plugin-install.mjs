@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getDefaultHotloadDir, refreshFrontend, stripFrontend, turnOnMarker } from './hotload-frontend.mjs'
-import { bridgeService } from './service.mjs'
+import { bridgeService, checkPlace } from './service.mjs'
 import { findT3Asar, frontendState, runningT3, turnOffFrontend, turnOnFrontend } from './t3-app.mjs'
 import { resolveT3UserdataDir } from './watch.mjs'
 
@@ -17,6 +17,7 @@ function removeOldLauncher() {
 export async function installPlugin({ baseDir, asarPath = findT3Asar() } = {}) {
   const [major, minor] = process.versions.node.split('.').map(Number)
   if (major < 22 || (major === 22 && minor < 13)) throw new Error(`Node.js 22.13 or later is necessary. This is ${process.versions.node}.`)
+  checkPlace()
   const userdataDir = resolveT3UserdataDir(baseDir)
   const dir = getDefaultHotloadDir()
   refreshFrontend({ asarPath, outDir: dir })

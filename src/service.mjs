@@ -184,6 +184,15 @@ ${passedOn().map(([key, value]) => `shell.Environment('Process')(${text(key)}) =
   }
 }
 
+/** macOS asks the user before a background program may read these, and a service that is refused fails without a word. */
+export const isPrivateOnMac = (path, home = homedir()) =>
+  ['/Volumes', ...['Desktop', 'Documents', 'Downloads', 'Library/Mobile Documents'].map(name => `${home}/${name}`)].some(dir => path.startsWith(`${dir}/`))
+
+export function checkPlace() {
+  if (process.platform !== 'darwin' || !isPrivateOnMac(realpathSync(CLI))) return
+  throw new Error(`macOS does not let background programs read this folder. Move t3-busy-clawd to another place, for example ${homedir()}/t3-busy-clawd, and run the command there.`)
+}
+
 export function serviceKind() {
   if (process.platform === 'win32') return 'windows'
   if (process.platform === 'darwin') return 'launchd'
