@@ -1,6 +1,6 @@
 import { ACTIONS } from '../activity.mjs'
 import { dressEveryone, setCustomAvatars } from '../avatars/index.js'
-import { hyperspaceShouldRun, modelOnScreen, threadIdFromLocation } from './scope.js'
+import { agentsOnScreen, hyperspaceShouldRun, modelOnScreen, threadIdFromLocation } from './scope.js'
 import { RetroSoundEngine } from './audio.js'
 import { ClawdCanvasController } from './clawd-canvas.js'
 import { HyperspaceAndRainController } from './hyperspace.js'
@@ -13,7 +13,6 @@ import { StatusTickerController } from './ticker.js'
 function detectDomSignals(pane, composerForm) {
   let workingDom = false
   let sceneDom = null
-  let domSubagentCount = 0
 
   if (pane) {
     if (
@@ -33,20 +32,13 @@ function detectDomSignals(pane, composerForm) {
       workingDom = true
       sceneDom = 'think'
     }
-
-    const activeCards = pane.querySelectorAll(
-      '[data-v2-item-type="subagent"]:is([aria-description="Running"],[aria-description="Waiting"],[aria-description="Queued"])',
-    ).length
-    const panelActive = document.querySelectorAll('[data-testid="thread-subagents-panel"] .bg-info').length
-    const hasNowLineSubs = Boolean(pane.querySelector('[data-thread-now-line="true"] svg.lucide-circle-dashed'))
-    domSubagentCount = Math.max(activeCards, panelActive, hasNowLineSubs ? 1 : 0)
   }
 
   // Detect active Matrix theme via CSS variable tag OR telemetry activeThemeId
   const tagVal = (getComputedStyle(document.documentElement).getPropertyValue('--t3bc-theme-tag') || '').replace(/["'\s]/g, '')
   const isMatrixCss = tagVal === 'matrix'
 
-  return { workingDom, sceneDom, domSubagentCount, isMatrixCss }
+  return { workingDom, sceneDom, isMatrixCss }
 }
 
 function bootBusyClawdRenderer() {
@@ -249,7 +241,10 @@ function bootBusyClawdRenderer() {
       const r = await fetch(`${bridgeUrl}/api/telemetry?threadId=${encodeURIComponent(polledThreadId ?? '')}`)
       if (r.ok) {
         const next = await r.json()
-        if (polledThreadId === threadId) telemetry = next
+        if (polledThreadId === threadId) {
+          // The bridge has no model for a thread that is not on this computer, and then it knows nothing of its subagents.
+          telemetry = next.model ? next : { ...next, activeSubagentCount: agentsOnScreen(document.querySelector('[data-chat-composer-form="true"]'), threadId) }
+        }
       }
     } catch {}
     pollInFlight = false
@@ -284,7 +279,6 @@ function bootBusyClawdRenderer() {
       const composerAnchor = composerForm?.closest('[data-slot="composer-host"] > div') || composerForm?.parentElement || null
 
       const dom = detectDomSignals(pane, composerForm)
-      const activeSubs = Math.max(Number(telemetry.activeSubagentCount) || 0, dom.domSubagentCount)
       const working = Boolean(telemetry.working || dom.workingDom)
       const scene = dom.sceneDom === 'shielded' ? 'shielded' : telemetry.working ? telemetry.scene : dom.sceneDom || telemetry.scene || 'idle'
 
@@ -299,7 +293,6 @@ function bootBusyClawdRenderer() {
       const hyperspaceActive = hyperspaceShouldRun(config?.hyperspace || {}, {
         ...telemetry,
         working,
-        activeSubagentCount: activeSubs,
       })
 
       if (hyperspaceActive && !wasHyperspace) {
@@ -316,7 +309,6 @@ function bootBusyClawdRenderer() {
         working,
         scene,
         action,
-        activeSubagentCount: activeSubs,
         ultracode: telemetry.ultracode || Boolean(config?.hyperspace?.previewMode),
         hyperspaceActive,
         isMatrixTheme,

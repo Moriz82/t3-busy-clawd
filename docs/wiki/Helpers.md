@@ -2,7 +2,9 @@
 
 The plugin shows one helper for each subagent that is active. A helper has the avatar of its model and shows its own action.
 
-A subagent can have messages that wait for it. The plugin counts such a subagent one time only.
+The number of helpers is the same as the number of subagents that T3 Code shows for the chat. A subagent can have messages that wait for it. The plugin counts such a subagent one time only.
+
+A subagent can start its own subagents. To see their helpers, open the chat of that subagent.
 
 ![Helpers for nine subagents](../subagents-swarm.png)
 

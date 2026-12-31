@@ -4,7 +4,7 @@ import test from 'node:test'
 import { ACTIONS } from '../src/activity.mjs'
 import { actionLabel, classifyCommand, classifyItem, classifyTool } from '../src/classify.mjs'
 import { tickerAction } from '../src/renderer/ticker.js'
-import { countActiveSubagentsForThread, queryLiveTelemetry } from '../src/watch.mjs'
+import { queryLiveTelemetry } from '../src/watch.mjs'
 
 const NOW = Date.parse('2026-12-28T20:00:00.000Z')
 const ago = ms => new Date(NOW - ms).toISOString()
@@ -30,7 +30,6 @@ function fixture({ runStatus = 'running' } = {}) {
   let ordinal = 0
   return {
     snap: () => queryLiveTelemetry(db, { threadId: 't', nowMs: NOW }),
-    count: () => countActiveSubagentsForThread(db, 't'),
     /** done = ms since it finished, or null while it runs */
     item(type, { done = null, started = 60_000, status = done === null ? 'running' : 'completed', run = 'r', thread = 't', ...payload } = {}) {
       const id = `i${++ordinal}`
@@ -38,9 +37,10 @@ function fixture({ runStatus = 'running' } = {}) {
       put('turn_items', id, thread, run, ordinal, type, status, completedAt ?? ago(started), JSON.stringify({ startedAt: ago(started), completedAt, ...payload }))
       return id
     },
-    subagent(id, { started = 60_000, done = null, child = null, status = done === null ? 'running' : 'completed' } = {}) {
+    subagent(id, { started = 60_000, done = null, thread = 't', child = null, linked = null, status = done === null ? 'running' : 'completed' } = {}) {
       const completedAt = done === null ? null : ago(done)
-      put('subagents', id, 't', child, 'codex', 'codex', 'app_owned', status, ago(started), completedAt, ago(started), '{"title":"Helper","model":"gpt-6.3-astra"}')
+      const remoteChild = linked ? { environmentId: 'other-pc', threadId: linked } : undefined
+      put('subagents', id, thread, child, 'codex', 'codex', 'app_owned', status, ago(started), completedAt, ago(started), JSON.stringify({ title: 'Helper', model: 'gpt-6.3-astra', remoteChild }))
     },
     request: kind => put('runtime_requests', 'q1', 't', kind, 'pending'),
   }
@@ -149,7 +149,7 @@ test('an agent with messages in its queue is one agent', () => {
   f.subagent('native-2')
   const snap = f.snap()
   assert.deepEqual(snap.activeSubagents.map(s => s.id).sort(), ['native-1', 'native-2', 'next', 'works'])
-  assert.deepEqual([snap.activeSubagentCount, snap.totalActiveSubagents, f.count()], [4, 4, 4])
+  assert.deepEqual([snap.activeSubagentCount, snap.totalActiveSubagents], [4, 4])
   assert.deepEqual([snap.subagentCounts.running, snap.subagentCounts.pending], [3, 1])
 })
 
@@ -159,6 +159,28 @@ test('a message to a busy agent goes to the helper that is there', () => {
   f.subagent('waits', { started: 2000, child: 'c', status: 'pending' })
   const sent = f.item('dynamic_tool', { done: 1900, toolName: 'mcp__t3-code__t3_thread_send', input: { threadId: 'c', message: 'hi' } })
   assert.deepEqual(f.snap().events.map(e => [e.id, e.agentId]), [['delegate:waits', 'works'], [`message:${sent}`, 'works']])
+})
+
+test('an agent on a linked computer is one agent too', () => {
+  const f = fixture()
+  f.subagent('first', { started: 60_000, linked: 'far' })
+  f.subagent('follow-up', { started: 2000, linked: 'far' })
+  f.subagent('other', { started: 50_000, linked: 'far-2' })
+  const sent = f.item('dynamic_tool', { done: 1900, toolName: 'mcp__t3-code__t3_thread_send', input: { environmentId: 'other-pc', threadId: 'far', message: 'hi' } })
+  const snap = f.snap()
+  assert.deepEqual(snap.activeSubagents.map(s => s.id).sort(), ['first', 'other'])
+  assert.equal(snap.events.find(e => e.id === `message:${sent}`).agentId, 'first')
+})
+
+test('a thread counts its own subagents and not the ones they start', () => {
+  const f = fixture()
+  f.subagent('s1', { child: 'c1' })
+  f.subagent('s1a', { thread: 'c1' })
+  f.subagent('s1b', { thread: 'c1' })
+  f.item('subagent', { thread: 'c1', run: null })
+  const snap = f.snap()
+  assert.deepEqual(snap.activeSubagents.map(s => [s.id, s.action]), [['s1', 'wait']])
+  assert.equal(snap.activeSubagentCount, 1)
 })
 
 test('each subagent shows the newest step of its own thread', () => {

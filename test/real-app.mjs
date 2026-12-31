@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
+import { DatabaseSync } from 'node:sqlite'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -68,6 +69,26 @@ async function openT3() {
   }
 }
 
+/** Gives the open thread 5 rows for 4 subagents: one has a second message in its queue. T3 Code reads them when its page loads. */
+function addSubagents(threadId) {
+  const db = new DatabaseSync(join(userdata, 'statev2.sqlite'))
+  const at = new Date().toISOString()
+  const put = (table, row) =>
+    db.prepare(`INSERT INTO orchestration_v2_projection_${table} (${Object.keys(row)}) VALUES (${Object.keys(row).fill('?')})`).run(...Object.values(row))
+  const runId = `run:${threadId}:1`
+  const instance = { providerInstanceId: 'claudeAgent', modelSelection: { instanceId: 'claudeAgent', model: 'claude-opus-5-6' } }
+  const run = { id: runId, threadId, ordinal: 1, ...instance, providerThreadId: null, userMessageId: 'm', rootNodeId: null, activeAttemptId: null, status: 'completed', queuePosition: null, requestedAt: at, startedAt: at, completedAt: at, checkpointId: null, contextHandoffId: null }
+  put('runs', { run_id: runId, thread_id: threadId, ordinal: 1, provider: 'claudeAgent', provider_instance_id: 'claudeAgent', status: 'completed', requested_at: at, completed_at: at, payload_json: JSON.stringify(run) })
+  for (const [n, child] of ['a', 'b', 'c', 'd', 'a'].entries()) {
+    const id = `node:test-${n}`
+    const itemId = `turn-item:test-${n}`
+    const both = { threadId, runId, origin: 'app_owned', driver: 'remote', ...instance, childThreadId: null, remoteChild: { environmentId: 'other-pc', threadId: child, label: 'other-pc' }, prompt: 'x', title: `Helper ${child}`, status: 'running', result: null, startedAt: at, completedAt: null, updatedAt: at }
+    put('subagents', { subagent_id: id, thread_id: threadId, run_id: runId, parent_node_id: 'node:test', provider: 'claudeAgent', driver: 'remote', origin: 'app_owned', status: 'running', started_at: at, updated_at: at, payload_json: JSON.stringify({ id, parentNodeId: 'node:test', createdBy: 'agent', providerThreadId: null, nativeTaskRef: null, model: 'claude-opus-5-6', ...both }) })
+    put('turn_items', { turn_item_id: itemId, thread_id: threadId, run_id: runId, node_id: id, ordinal: 1_000_010 + n, type: 'subagent', status: 'running', updated_at: at, payload_json: JSON.stringify({ id: itemId, type: 'subagent', subagentId: id, nodeId: id, providerTurnId: null, nativeItemRef: null, parentItemId: null, ordinal: 1_000_010 + n, providerThreadId: null, ...both }) })
+  }
+  db.close()
+}
+
 const PLUGIN = 'Boolean(window.__T3BC_RUNTIME__?.getState().available)'
 
 console.log(`Service: ${serviceKind()}`)
@@ -90,6 +111,16 @@ await until('Clawd is on the message box', () => t3.look(`Boolean(document.query
 await sleep(1500)
 await t3.picture(`${process.platform}-thread`)
 console.log('  model:', await t3.look('window.__T3BC_RUNTIME__.getState().model'))
+
+const AGENTS = 'window.__T3BC_RUNTIME__?.getState().activeSubagentCount'
+addSubagents(await t3.look('window.__T3BC_RUNTIME__.getState().threadId'))
+await t3.look('void location.reload()')
+await until('T3 Code shows 4 subagents on the thread', () => t3.look(`[...document.querySelectorAll('li[data-thread-item] [role="img"]')].some(one => one.textContent === '4')`))
+await until('Clawd has the same 4', () => t3.look(`${AGENTS} === 4 && window.__T3BC_RUNTIME__.getState().activeSubagents.length === 4`))
+await t3.picture(`${process.platform}-subagents`)
+// As for a thread on a linked computer, which the bridge does not know
+await t3.look(`{ const real = window.fetch; window.fetch = (url, ...rest) => real(String(url).replace(/(telemetry\\?threadId=).*/, '$1unknown'), ...rest) }`)
+await until('without the bridge he reads the 4 from the page', () => t3.look(`${AGENTS} === 4 && window.__T3BC_RUNTIME__.getState().activeSubagents.length === 0`))
 await t3.close()
 
 console.log('2. T3 Code has an update')

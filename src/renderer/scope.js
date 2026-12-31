@@ -42,3 +42,23 @@ export function hyperspaceTitle(state) {
 export function modelOnScreen(composerForm) {
   return composerForm?.querySelector('[data-chat-provider-model-picker-label]')?.textContent.trim() || null
 }
+
+/**
+ * T3 Code's own number of active subagents for the open thread, the one it shows on the thread in the sidebar. The message box's
+ * component has it for every thread, also one on a linked machine. React keeps two versions of each component, and only the one
+ * that is reached from the root down is what is on the screen.
+ */
+export function agentsOnScreen(composerForm, threadId) {
+  const path = []
+  const key = Object.keys(composerForm ?? {}).find(name => name.startsWith('__reactFiber$'))
+  for (let fiber = composerForm?.[key]; fiber; fiber = fiber.return) path.unshift(fiber)
+  let at = path.shift()?.stateNode.current
+  let count = 0
+  for (const step of path) {
+    at = at?.child
+    while (at && at !== step && at !== step.alternate) at = at.sibling
+    const thread = at?.memoizedProps?.activeThread
+    if (thread?.id === threadId) count = thread.runningSubagentCount ?? 0
+  }
+  return count
+}
