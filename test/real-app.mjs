@@ -106,14 +106,14 @@ if (process.platform === 'win32') {
 let t3 = await openT3()
 await until('the bridge answers', bridgeAnswers)
 await until('the plugin is in the window and has its data', () => t3.look(PLUGIN))
-await until('a thread opens', () => t3.look(`(document.querySelector('li[data-thread-item] a, li[data-thread-item] button, li[data-thread-item]')?.click(), Boolean(document.querySelector('[data-chat-composer-form="true"]')))`))
+const threadId = await until('a thread opens', () => t3.look(`(document.querySelector('[data-sidebar-row]')?.click(), window.__T3BC_RUNTIME__.getState().threadId)`))
 await until('Clawd is on the message box', () => t3.look(`Boolean(document.querySelector('.t3bc-live-canvas'))`))
 await sleep(1500)
 await t3.picture(`${process.platform}-thread`)
 console.log('  model:', await t3.look('window.__T3BC_RUNTIME__.getState().model'))
 
 const AGENTS = 'window.__T3BC_RUNTIME__?.getState().activeSubagentCount'
-addSubagents(await t3.look('window.__T3BC_RUNTIME__.getState().threadId'))
+addSubagents(threadId)
 await t3.look('void location.reload()')
 await until('T3 Code shows 4 subagents on the thread', () => t3.look(`[...document.querySelectorAll('li[data-thread-item] [role="img"]')].some(one => one.textContent === '4')`))
 await until('Clawd has the same 4', () => t3.look(`${AGENTS} === 4 && window.__T3BC_RUNTIME__.getState().activeSubagents.length === 4`))
