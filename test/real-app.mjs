@@ -61,6 +61,11 @@ async function openT3() {
       const shot = await call('Page.captureScreenshot', { format: 'png' })
       if (shot?.data) writeFileSync(join(pictures, `${name}.png`), Buffer.from(shot.data, 'base64'))
     },
+    /** The page keeps a copy of the threads. Without it, T3 Code reads them from the database again. */
+    async reload() {
+      await call('Storage.clearDataForOrigin', { origin: 't3code://app', storageTypes: 'indexeddb' })
+      await call('Page.reload', {})
+    },
     async close() {
       const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()
       call('Browser.close', {}, webSocketDebuggerUrl).catch(() => {})
@@ -69,7 +74,7 @@ async function openT3() {
   }
 }
 
-/** Gives the open thread 5 rows for 4 subagents: one has a second message in its queue. T3 Code reads them when its page loads. */
+/** Gives the open thread 5 rows for 4 subagents: one has a second message in its queue. */
 function addSubagents(threadId) {
   const db = new DatabaseSync(join(userdata, 'statev2.sqlite'))
   const at = new Date().toISOString()
@@ -104,6 +109,11 @@ if (process.platform === 'win32') {
   assert.match(entry, /wscript\.exe \/\/B \/\/E:JScript "[A-Z]:\\[^"]+\\start-bridge\.js"/)
 }
 let t3 = await openT3()
+process.on('uncaughtException', async error => {
+  console.error(error)
+  await t3.picture(`${process.platform}-failed`).catch(() => {})
+  process.exit(1)
+})
 await until('the bridge answers', bridgeAnswers)
 await until('the plugin is in the window and has its data', () => t3.look(PLUGIN))
 const threadId = await until('a thread opens', () => t3.look(`(document.querySelector('[data-sidebar-row]')?.click(), window.__T3BC_RUNTIME__.getState().threadId)`))
@@ -114,7 +124,7 @@ console.log('  model:', await t3.look('window.__T3BC_RUNTIME__.getState().model'
 
 const AGENTS = 'window.__T3BC_RUNTIME__?.getState().activeSubagentCount'
 addSubagents(threadId)
-await t3.look('void location.reload()')
+await t3.reload()
 await until('T3 Code shows 4 subagents on the thread', () => t3.look(`[...document.querySelectorAll('li[data-thread-item] [role="img"]')].some(one => one.textContent === '4')`))
 await until('Clawd has the same 4', () => t3.look(`${AGENTS} === 4 && window.__T3BC_RUNTIME__.getState().activeSubagents.length === 4`))
 await t3.picture(`${process.platform}-subagents`)
