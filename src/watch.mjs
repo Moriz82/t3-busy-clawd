@@ -150,9 +150,12 @@ function lastRefusal(db, threadId) {
 const targetOf = input => input?.threadId ?? input?.taskId ?? input?.to ?? input?.Recipient ?? input?.target ?? null
 
 /** Real one-shot happenings of the last few seconds. Ids are stable, so each is acted out once. */
-function recentEvents(db, threadId, rows, nowMs) {
+function recentEvents(db, threadId, rows, nowMs, activeSubagents) {
   const cutoff = new Date(nowMs - EVENT_WINDOW_MS).toISOString()
   const events = []
+  // An agent is on the stage with one of its rows. What happens to the others happens to that one.
+  const onStage = new Map(activeSubagents.filter(s => s.childThreadId).map(s => [s.childThreadId, s.id]))
+  const idOf = a => onStage.get(a.child_thread_id) ?? a.subagent_id
   const agents = db
     .prepare(
       `SELECT subagent_id, child_thread_id, status, started_at, completed_at
@@ -160,9 +163,9 @@ function recentEvents(db, threadId, rows, nowMs) {
     )
     .all(threadId)
   for (const a of agents) {
-    if (a.started_at >= cutoff) events.push({ id: `delegate:${a.subagent_id}`, kind: 'delegate', agentId: a.subagent_id, ts: a.started_at })
+    if (a.started_at >= cutoff) events.push({ id: `delegate:${a.subagent_id}`, kind: 'delegate', agentId: idOf(a), ts: a.started_at })
     if (a.completed_at >= cutoff && (a.status === 'completed' || a.status === 'failed')) {
-      events.push({ id: `result:${a.subagent_id}`, kind: 'result', agentId: a.subagent_id, ts: a.completed_at })
+      events.push({ id: `result:${a.subagent_id}`, kind: 'result', agentId: idOf(a), ts: a.completed_at })
     }
   }
   for (const row of rows) {
@@ -171,7 +174,7 @@ function recentEvents(db, threadId, rows, nowMs) {
     if (item.completedAt < cutoff || classifyTool(item.toolName).action !== 'message') continue
     const target = targetOf(item.input)
     const agent = target && agents.find(a => a.child_thread_id === target || a.subagent_id === target || a.subagent_id.endsWith(`:${target}`))
-    events.push({ id: `message:${row.turn_item_id}`, kind: 'message', agentId: agent?.subagent_id ?? null, ts: item.completedAt })
+    events.push({ id: `message:${row.turn_item_id}`, kind: 'message', agentId: agent ? idOf(agent) : null, ts: item.completedAt })
   }
   return events.sort((a, b) => a.ts.localeCompare(b.ts))
 }
@@ -275,6 +278,23 @@ function parseSubagentRow(row, threadTitles) {
   }
 }
 
+const STATUS_ORDER = { running: 0, waiting: 1, pending: 2 }
+
+/**
+ * T3 Code adds a row for each message to an agent, also when the agent is still busy with an earlier one. That is one agent
+ * with a queue and not many agents, so one row stays: the one it works on, or else the first in its queue.
+ */
+function oneRowPerAgent(rows) {
+  const kept = new Map()
+  for (const row of rows) {
+    const agent = row.child_thread_id || row.subagent_id
+    const other = kept.get(agent)
+    const order = other && (STATUS_ORDER[row.status] - STATUS_ORDER[other.status] || String(row.started_at || '').localeCompare(String(other.started_at || '')))
+    if (!other || order < 0) kept.set(agent, row)
+  }
+  return [...kept.values()]
+}
+
 /**
  * Fast indexed (~4ms) read-only snapshot of active & recent subagents from T3 Code's statev2.sqlite.
  * Traverses active runs + recently updated threads + nested child_thread_id trees without full-table scans.
@@ -340,12 +360,11 @@ export function querySubagentsSnapshot(db, { recentThreadLimit = 30, includeRece
     }
   }
 
-  const statusOrder = { running: 0, waiting: 1, pending: 2 }
-  const activeSubagents = activeRows
+  const activeSubagents = oneRowPerAgent(activeRows)
     .map(r => parseSubagentRow(r, threadTitles))
     .sort((a, b) => {
-      const sa = statusOrder[a.status] ?? 9
-      const sb = statusOrder[b.status] ?? 9
+      const sa = STATUS_ORDER[a.status] ?? 9
+      const sb = STATUS_ORDER[b.status] ?? 9
       if (sa !== sb) return sa - sb
       return String(b.updatedAt || b.startedAt || '').localeCompare(String(a.updatedAt || a.startedAt || ''))
     })
@@ -403,7 +422,7 @@ export function querySubagentsSnapshot(db, { recentThreadLimit = 30, includeRece
 }
 
 /**
- * Count active subagents (pending/running/waiting) for a specific thread and any nested child threads.
+ * Count active subagents (pending/running/waiting) for a specific thread and any nested child threads, each once.
  */
 export function countActiveSubagentsForThread(db, rootThreadId) {
   const stmt = db.prepare(
@@ -412,19 +431,19 @@ export function countActiveSubagentsForThread(db, rootThreadId) {
      WHERE thread_id = ? AND status IN ('pending', 'running', 'waiting')`,
   )
   const visitedThreads = new Set([rootThreadId])
-  const seenSubs = new Set()
+  const agents = new Set()
   const queue = [rootThreadId]
   while (queue.length > 0) {
     const tid = queue.shift()
     for (const r of stmt.all(tid)) {
-      seenSubs.add(r.subagent_id)
+      agents.add(r.child_thread_id || r.subagent_id)
       if (r.child_thread_id && !visitedThreads.has(r.child_thread_id)) {
         visitedThreads.add(r.child_thread_id)
         queue.push(r.child_thread_id)
       }
     }
   }
-  return seenSubs.size
+  return agents.size
 }
 
 /**
@@ -717,7 +736,7 @@ export function queryLiveTelemetry(db, { threadId = null, userdataDir = null, no
       step = { action: 'wait', actionDetail: null, actionId: `wait:${newest.id}` }
       startedAt = newest.startedAt
     }
-    events = recentEvents(db, focalThreadId, rows, nowMs)
+    events = recentEvents(db, focalThreadId, rows, nowMs, subSnap.activeSubagents)
   }
   const working = step.action !== 'idle' && step.action !== 'refused'
   const toolLabel =

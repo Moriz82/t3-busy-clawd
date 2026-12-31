@@ -2,6 +2,8 @@
 
 The plugin shows one helper for each subagent that is active. A helper has the avatar of its model and shows its own action.
 
+A subagent can have messages that wait for it. The plugin counts such a subagent one time only.
+
 ![Helpers for nine subagents](../subagents-swarm.png)
 
 ## More than four subagents

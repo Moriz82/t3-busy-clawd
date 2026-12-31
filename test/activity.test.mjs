@@ -4,7 +4,7 @@ import test from 'node:test'
 import { ACTIONS } from '../src/activity.mjs'
 import { actionLabel, classifyCommand, classifyItem, classifyTool } from '../src/classify.mjs'
 import { tickerAction } from '../src/renderer/ticker.js'
-import { queryLiveTelemetry } from '../src/watch.mjs'
+import { countActiveSubagentsForThread, queryLiveTelemetry } from '../src/watch.mjs'
 
 const NOW = Date.parse('2026-12-28T20:00:00.000Z')
 const ago = ms => new Date(NOW - ms).toISOString()
@@ -30,6 +30,7 @@ function fixture({ runStatus = 'running' } = {}) {
   let ordinal = 0
   return {
     snap: () => queryLiveTelemetry(db, { threadId: 't', nowMs: NOW }),
+    count: () => countActiveSubagentsForThread(db, 't'),
     /** done = ms since it finished, or null while it runs */
     item(type, { done = null, started = 60_000, status = done === null ? 'running' : 'completed', run = 'r', thread = 't', ...payload } = {}) {
       const id = `i${++ordinal}`
@@ -134,6 +135,30 @@ test('events hold only real, recent happenings', () => {
   )
   assert.deepEqual(snap.interactions.map(e => e.id), snap.events.map(e => e.id))
   assert.ok(!JSON.stringify(snap).includes('hunter2'))
+})
+
+test('an agent with messages in its queue is one agent', () => {
+  const f = fixture()
+  f.subagent('waits-2', { started: 20_000, child: 'c-busy', status: 'pending' })
+  f.subagent('works', { started: 90_000, child: 'c-busy' })
+  f.subagent('waits-1', { started: 40_000, child: 'c-busy', status: 'pending' })
+  f.subagent('next', { started: 50_000, child: 'c-queued', status: 'pending' })
+  f.subagent('later', { started: 30_000, child: 'c-queued', status: 'pending' })
+  // Agents without a thread of their own cannot be told apart by it.
+  f.subagent('native-1')
+  f.subagent('native-2')
+  const snap = f.snap()
+  assert.deepEqual(snap.activeSubagents.map(s => s.id).sort(), ['native-1', 'native-2', 'next', 'works'])
+  assert.deepEqual([snap.activeSubagentCount, snap.totalActiveSubagents, f.count()], [4, 4, 4])
+  assert.deepEqual([snap.subagentCounts.running, snap.subagentCounts.pending], [3, 1])
+})
+
+test('a message to a busy agent goes to the helper that is there', () => {
+  const f = fixture()
+  f.subagent('works', { started: 60_000, child: 'c' })
+  f.subagent('waits', { started: 2000, child: 'c', status: 'pending' })
+  const sent = f.item('dynamic_tool', { done: 1900, toolName: 'mcp__t3-code__t3_thread_send', input: { threadId: 'c', message: 'hi' } })
+  assert.deepEqual(f.snap().events.map(e => [e.id, e.agentId]), [['delegate:waits', 'works'], [`message:${sent}`, 'works']])
 })
 
 test('each subagent shows the newest step of its own thread', () => {
