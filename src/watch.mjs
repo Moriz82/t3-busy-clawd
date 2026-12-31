@@ -556,12 +556,12 @@ function queryWorkflowsAndInteractions(db, rootThreadId, subSnap, scoped, events
         `SELECT run_id, workflow, title, status, detail, started_at, updated_at
          FROM workflow_runs
          WHERE (ended_at IS NULL OR status IN ('running', 'waiting', 'pending'))
-           AND (?1 IS NULL OR run_id IN (
-             SELECT run_id FROM workflow_steps WHERE thread_id IN (SELECT value FROM json_each(?1))
+           AND ($scope IS NULL OR run_id IN (
+             SELECT run_id FROM workflow_steps WHERE thread_id IN (SELECT value FROM json_each($scope))
            ))
          ORDER BY updated_at DESC LIMIT 6`,
       )
-      .all(scopeJson)
+      .all({ $scope: scopeJson }) // Node.js 22 cannot bind a numbered parameter such as ?1.
 
     const stmtSteps = db.prepare(
       `SELECT name, kind, status, detail, thread_id, said, started_at, ended_at
