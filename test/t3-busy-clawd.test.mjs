@@ -19,7 +19,7 @@ import {
   patchThemeLiveOverride,
 } from '../src/theme.mjs'
 import { resolveAvatarId } from '../src/avatars/index.js'
-import { hyperspaceShouldRun, hyperspaceTitle, modelOnScreen, routeFromLocation, threadIdFromLocation } from '../src/renderer/scope.js'
+import { agentsOnScreen, hyperspaceShouldRun, hyperspaceTitle, modelOnScreen, routeFromLocation, threadIdFromLocation } from '../src/renderer/scope.js'
 import { classifyToolName, computeSubagentDisplay, mapTurnItemToScene, queryLiveTelemetry } from '../src/watch.mjs'
 
 // T3 Code server's exact remote-CSS rejection regexes (from environmentTheme.mjs)
@@ -462,6 +462,25 @@ test('queryLiveTelemetry never leaks other threads into the thread on screen', (
   assert.equal(busy.workflows.length, 1)
   assert.equal(busy.ultracode, true)
   db.close()
+})
+
+test('agentsOnScreen reads the number T3 Code has for the open thread now', () => {
+  // The message box points at the old version of its component, as it does after an update in React.
+  const version = count => ({ memoizedProps: { activeThread: { id: 't', runningSubagentCount: count } } })
+  const root = { stateNode: {} }
+  const [old, now, neighbour] = [version(2), version(9), version(5)]
+  Object.assign(old, { alternate: now, return: root })
+  Object.assign(now, { alternate: old, return: root })
+  const [oldForm, form] = [{ return: old }, { return: now }]
+  Object.assign(oldForm, { alternate: form })
+  Object.assign(form, { alternate: oldForm })
+  now.child = form
+  neighbour.sibling = now
+  root.stateNode.current = { child: neighbour }
+
+  assert.equal(agentsOnScreen({ __reactFiber$x: oldForm }, 't'), 9)
+  assert.equal(agentsOnScreen({ __reactFiber$x: oldForm }, 'another'), 0)
+  assert.equal(agentsOnScreen(null, 't'), 0)
 })
 
 test('hyperspace only claims Ultracode when the thread really runs Ultracode', () => {
