@@ -716,6 +716,7 @@ export function renderGuiHtml() {
             </div>
             <div style="display:flex;gap:16px;flex-wrap:wrap;">
               <label class="toggle-label"><input type="checkbox" id="chk-hyp-links" checked /> Live agent interaction beams &amp; packets</label>
+              <label class="toggle-label"><input type="checkbox" id="chk-hyp-motion" /> Also with reduced motion</label>
               <label class="toggle-label"><input type="checkbox" id="chk-hyp-preview" /> Live Megacooking Preview mode</label>
             </div>
           </div>
@@ -1338,6 +1339,7 @@ function syncFormControls() {
   document.getElementById('rng-hyp-spd').value = String(hyp.warpSpeed ?? 1);
   document.getElementById('lbl-hyp-spd').textContent = Number(hyp.warpSpeed ?? 1).toFixed(1) + 'x';
   document.getElementById('chk-hyp-links').checked = hyp.showInteractions !== false;
+  document.getElementById('chk-hyp-motion').checked = Boolean(hyp.ignoreReducedMotion);
   document.getElementById('chk-hyp-preview').checked = Boolean(hyp.previewMode);
   document.getElementById('pill-hyper').textContent = hyp.style === 'off' ? 'off' : (hyp.previewMode ? 'preview' : (hyp.trigger));
 
@@ -1665,6 +1667,7 @@ async function init() {
   document.getElementById('rng-hyp-spd').oninput = e => { state.config.hyperspace.warpSpeed = Number(e.target.value); document.getElementById('lbl-hyp-spd').textContent = Number(e.target.value).toFixed(1) + 'x'; };
   document.getElementById('rng-hyp-spd').onchange = () => saveLiveConfigOnly();
   document.getElementById('chk-hyp-links').onchange = e => { state.config.hyperspace.showInteractions = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('chk-hyp-motion').onchange = e => { state.config.hyperspace.ignoreReducedMotion = e.target.checked; saveLiveConfigOnly(); };
   document.getElementById('chk-hyp-preview').onchange = e => { state.config.hyperspace.previewMode = e.target.checked; syncFormControls(); saveLiveConfigOnly(); };
 
   document.getElementById('chk-fx-enabled').onchange = e => { state.config.effects.enabled = e.target.checked; saveLiveConfigOnly(); };

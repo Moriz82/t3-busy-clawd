@@ -6,7 +6,7 @@
 import { ACTIONS } from '../activity.mjs'
 import { castFrame, keepsOwnLook, listAvatars, resolveAvatarId } from '../avatars/index.js'
 import { Backdrop, fitCanvas, isDarkBehind } from './backdrop.js'
-import { hyperspaceTitle } from './scope.js'
+import { hyperspaceMayMove, hyperspaceTitle } from './scope.js'
 import { isFreshRefusal } from './stage-crew.js'
 
 const FRAME_MS = 1000 / 30
@@ -597,7 +597,7 @@ export class HyperspaceAndRainController {
   /** target = the element that lightning strikes. */
   update({ pane, composerAnchor, config, state, nowMs, reducedMotion, target = null }) {
     const { hyperspace, effects } = config
-    const warps = Boolean(state.hyperspaceActive) && !reducedMotion && Boolean(pane)
+    const warps = Boolean(state.hyperspaceActive) && hyperspaceMayMove(hyperspace, reducedMotion) && Boolean(pane)
     const rages = state.action === 'refused' && Boolean(pane)
     const rains = !warps && !reducedMotion && Boolean(pane) && (effects.matrixRain === 'on' || (effects.matrixRain === 'auto' && state.isMatrixTheme))
     const Scene = rages ? Inferno : warps && hyperspace.style === 'backdrop-rail' ? Starfield : rains ? Rain : null

@@ -94,6 +94,7 @@ export const DEFAULT_CONFIG = {
     opacity: 0.72,
     warpSpeed: 1.0,
     showInteractions: true,
+    ignoreReducedMotion: false, // true = also on a system that is set to reduce motion
     previewMode: false,
   },
   effects: {
@@ -189,6 +190,7 @@ export function normalizeConfig(parsed) {
       opacity: clampNum(rawHyper.opacity, 0.15, 1, base.hyperspace.opacity),
       warpSpeed: clampNum(rawHyper.warpSpeed, 0.3, 3, base.hyperspace.warpSpeed),
       showInteractions: rawHyper.showInteractions !== false,
+      ignoreReducedMotion: rawHyper.ignoreReducedMotion === true,
       previewMode: Boolean(rawHyper.previewMode),
     },
     effects: {

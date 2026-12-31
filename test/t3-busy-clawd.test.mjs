@@ -19,7 +19,7 @@ import {
   patchThemeLiveOverride,
 } from '../src/theme.mjs'
 import { resolveAvatarId } from '../src/avatars/index.js'
-import { agentsOnScreen, hyperspaceShouldRun, hyperspaceTitle, modelOnScreen, routeFromLocation, threadIdFromLocation } from '../src/renderer/scope.js'
+import { agentsOnScreen, hyperspaceMayMove, hyperspaceShouldRun, hyperspaceTitle, modelOnScreen, routeFromLocation, threadIdFromLocation } from '../src/renderer/scope.js'
 import { classifyToolName, computeSubagentDisplay, mapTurnItemToScene, queryLiveTelemetry } from '../src/watch.mjs'
 
 // T3 Code server's exact remote-CSS rejection regexes (from environmentTheme.mjs)
@@ -498,6 +498,15 @@ test('hyperspace only claims Ultracode when the thread really runs Ultracode', (
   assert.equal(hyperspaceTitle(swarm), 'Agents at work')
   assert.equal(hyperspaceTitle(ultracode), 'Ultracode')
   assert.equal(hyperspaceTitle({ ...ultracode, workflows: [{}] }), 'Workflow')
+})
+
+test('a system that asks for less motion has no hyperspace, unless the user wants it all the same', () => {
+  const defaults = normalizeConfig({}).hyperspace
+  assert.equal(defaults.ignoreReducedMotion, false)
+  assert.equal(normalizeConfig({ hyperspace: { ignoreReducedMotion: 'yes' } }).hyperspace.ignoreReducedMotion, false)
+  const anyway = normalizeConfig({ hyperspace: { ignoreReducedMotion: true } }).hyperspace
+  assert.deepEqual([hyperspaceMayMove(defaults, false), hyperspaceMayMove(defaults, true)], [true, false])
+  assert.deepEqual([hyperspaceMayMove(anyway, false), hyperspaceMayMove(anyway, true)], [true, true])
 })
 
 test('computeSubagentDisplay manages 1-4 minis and >4 swarm/compact/badge overflow cleanly', () => {

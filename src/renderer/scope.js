@@ -30,6 +30,9 @@ export function hyperspaceShouldRun(cfg, state) {
   )
 }
 
+/** A system that is set to reduce motion keeps hyperspace off, unless the user wants to see it all the same. */
+export const hyperspaceMayMove = (cfg, reducedMotion) => !reducedMotion || cfg.ignoreReducedMotion === true
+
 export function hyperspaceTitle(state) {
   if (state.workflows?.length > 0) return 'Workflow'
   return state.ultracode ? 'Ultracode' : 'Agents at work'

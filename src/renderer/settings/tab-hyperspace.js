@@ -63,6 +63,12 @@ export function hyperspaceTab(page) {
       set: (cfg, v) => { cfg.hyperspace.showInteractions = v },
     }),
     controls.toggle({
+      title: 'Also with reduced motion',
+      desc: 'Shows hyperspace although your system asks for less motion.',
+      get: cfg => cfg.hyperspace.ignoreReducedMotion,
+      set: (cfg, v) => { cfg.hyperspace.ignoreReducedMotion = v },
+    }),
+    controls.toggle({
       title: 'Try it in the chat',
       desc: 'Runs hyperspace with five made-up agents in your open thread until you turn this off.',
       get: cfg => cfg.hyperspace.previewMode,
@@ -106,8 +112,16 @@ export function hyperspaceTab(page) {
     for (const type of ['pointerdown', 'focusin']) node.addEventListener(type, () => stage.showBackdrop(backdrop))
   }
   const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const note = isStill && el('p', { className: 't3bc-ns-row-desc' })
+  if (note) {
+    controls.onSync(cfg => {
+      note.textContent = cfg.hyperspace.ignoreReducedMotion
+        ? 'Your system asks for less motion, so rain stays off in the chat.'
+        : 'Your system asks for less motion, so hyperspace and rain stay off in the chat. To see hyperspace all the same, turn on "Also with reduced motion".'
+    })
+  }
   return stack([
-    isStill && el('p', { className: 't3bc-ns-row-desc', text: 'Your system asks for less motion, so hyperspace and rain stay off in the chat.' }),
+    note,
     space,
     rain,
   ])
