@@ -5,6 +5,7 @@
 import { ACTIONS } from '../../activity.mjs'
 import { ClawdCanvasController } from '../clawd-canvas.js'
 import { HyperspaceAndRainController } from '../hyperspace.js'
+import { hyperspaceMayMove } from '../scope.js'
 import { StatusTickerController } from '../ticker.js'
 import { el, iconButton } from './dom.js'
 
@@ -162,10 +163,11 @@ export class SettingsStage {
   }
 
   draw(nowMs, reducedMotion) {
-    if (reducedMotion ? !this.dirty : nowMs - this.last < FRAME_MS) return
+    const cfg = this.getConfig()
+    const isStill = reducedMotion && !(this.backdrop === 'hyperspace' && hyperspaceMayMove(cfg.hyperspace, reducedMotion))
+    if (isStill ? !this.dirty : nowMs - this.last < FRAME_MS) return
     this.last = nowMs
     this.dirty = false
-    const cfg = this.getConfig()
     const isOn = cfg.effects.enabled !== false
     this.off.hidden = isOn
     // The stage is there to look at: no hover card over the settings.

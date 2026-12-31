@@ -80,6 +80,7 @@ To see all IDs, run `node bin/t3-busy-clawd.mjs sprite list`.
 | `hyperspace.opacity` | The strength, `0.15` to `1` | `0.72` |
 | `hyperspace.warpSpeed` | The speed, `0.3` to `3` | `1` |
 | `hyperspace.showInteractions` | Shows messages between agents | `true` |
+| `hyperspace.ignoreReducedMotion` | Shows hyperspace also when your system is set to reduce motion | `false` |
 | `hyperspace.previewMode` | Shows sample agents | `false` |
 
 ## Effects

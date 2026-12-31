@@ -25,7 +25,7 @@ node bin/t3-busy-clawd.mjs plugin-status
 | Clawd does not show the work of the agent | Make sure that Node.js is 22.13 or later. Then start the bridge again. |
 | Hyperspace does not start | It starts only with Ultracode or a workflow. To change this, use **When it appears**. |
 | Hyperspace starts too frequently | Set **When it appears** to **Ultracode and workflows**. |
-| Hyperspace and Matrix rain do not move | Your system is set to reduce motion. |
+| Hyperspace and Matrix rain do not show | Your system is set to reduce motion. To see hyperspace, set **Also with reduced motion** to on. |
 | The helpers have no outfits | On the **Subagents** tab, set **Dress every helper** to on. |
 | T3 Code looks old after an update | Run `install-plugin` again. |
 | `install-plugin` cannot find T3 Code | Open T3 Code. Then run the command again. |
