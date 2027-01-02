@@ -60,6 +60,9 @@ function readFile(path) {
   return { action: IMAGE_FILE.test(path) ? 'image' : 'read', detail: safeFile(path) }
 }
 
+/** The tool agents pick their look with. Each client puts the name of the server before it in its own way. */
+export const isLookTool = toolName => /(^|[^a-z])clawd_look$/.test(toolName ?? '')
+
 const safeWord = word => (/^[\w:.-]{1,40}$/.test(word || '') ? word : null)
 
 /** @returns {{action:string, detail:string|null, known:boolean}} known is false when no rule fits the tool. */
@@ -262,7 +265,7 @@ export function classifyItem(item) {
     case 'command_execution':
       return classifyCommand(item.input)
     case 'dynamic_tool':
-      return classifyTool(item.toolName, item.input)
+      return isLookTool(item.toolName) ? null : classifyTool(item.toolName, item.input)
     case 'file_change':
       return { action: item.operation === 'create' ? 'write' : 'edit', detail: safeFile(item.fileName ?? '') }
     case 'approval_request':

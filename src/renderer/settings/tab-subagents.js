@@ -13,6 +13,12 @@ const OVERFLOW = [
 
 export function subagentsTab(page) {
   const { controls, catalog, stage } = page
+  // Everyone needs the room, and the switch for it should not move from under the pointer
+  stage.setTall(true)
+  page.onLeave(() => {
+    stage.setTall(false)
+    stage.setAgents(Math.min(stage.agents, 9))
+  })
 
   /** Avatars of the helpers in the five places under the current choice, or under `mode`. */
   const helperAvatars = (mode = page.config().subagents.avatarMode) =>
@@ -26,8 +32,8 @@ export function subagentsTab(page) {
     if (mode === 'squad') return cfg.minis
     return cfg.minis.map(() => (mode === 'lead' ? cfg.him : {}))
   }
-  const helpers = (outfits, avatars = () => helperAvatars()) =>
-    page.canvas((c, ms, playing) => drawSquad(c, { outfits: outfits(), avatars: avatars(), config: page.config(), ms: playing ? ms : 0 }), 'hover', 'is-helpers')
+  const helpers = (outfits, avatars = () => helperAvatars(), selves = undefined) =>
+    page.canvas((c, ms, playing) => drawSquad(c, { outfits: outfits(), avatars: avatars(), selves, config: page.config(), ms: playing ? ms : 0 }), 'hover', 'is-helpers')
 
   const chats = OVERFLOW.map(mode => {
     const chat = new MockChat({ composer: el('div', { className: 't3bc-ns-mock-edge' }), ticker: false })
@@ -35,7 +41,7 @@ export function subagentsTab(page) {
     const cover = page.canvas((_, ms, playing) => {
       const cfg = page.config()
       chat.draw({
-        config: { ...cfg, size: 100, position: 'right', overflowMode: mode.id, effects: { ...cfg.effects, enabled: true, interactive: false } },
+        config: { ...cfg, size: 100, position: 'right', overflowMode: mode.id, subagents: { ...cfg.subagents, everyone: false }, effects: { ...cfg.effects, enabled: true, interactive: false } },
         action: 'wait',
         agents: Math.min(4, cfg.maxMinis) + 3,
         who: page.who(),
@@ -90,6 +96,19 @@ export function subagentsTab(page) {
     return node
   })
 
+  // With everyone shown there are no places to run out of
+  const onlyForSome = node => {
+    controls.onSync(cfg => { node.hidden = cfg.subagents.everyone })
+    return node
+  }
+
+  const isOwn = cfg => cfg.subagents.outfitMode === 'own'
+  const onlyIf = (isShown, node) => {
+    controls.onSync(cfg => { node.hidden = !isShown(cfg) })
+    return node
+  }
+  const unlessOwn = node => onlyIf(cfg => !isOwn(cfg), node)
+
   const squads = [{ id: '', name: 'No squad', minis: null }, ...catalog.crews]
 
   return stack([
@@ -100,7 +119,16 @@ export function subagentsTab(page) {
         get: cfg => cfg.showMinis !== false,
         set: (cfg, v) => { cfg.showMinis = v },
       }),
-      controls.segment({
+      controls.toggle({
+        title: 'Show every agent',
+        desc: 'Also the agents your agents started, and theirs. They get smaller when there are many, and pointing at one tells who it is.',
+        get: cfg => cfg.subagents.everyone,
+        set: (cfg, v) => {
+          cfg.subagents.everyone = v
+          stage.setAgents(v ? Math.max(stage.agents, 15) : stage.agents, v)
+        },
+      }),
+      onlyForSome(controls.segment({
         title: 'Most helpers at once',
         options: [1, 2, 3, 4].map(n => ({ id: n, label: String(n) })),
         get: cfg => Number(cfg.maxMinis),
@@ -108,13 +136,13 @@ export function subagentsTab(page) {
           cfg.maxMinis = n
           stage.setAgents(Math.max(stage.agents, n + 1))
         },
-      }),
-      block('When there are more agents than that', 'Shown here with three agents too many.', choice(
+      })),
+      onlyForSome(block('When there are more agents than that', 'Shown here with three agents too many.', choice(
         'When there are more agents',
         chats.map(({ id, label, desc, node }) => ({ id, label, desc, picture: node })),
         cfg => cfg.overflowMode,
         (cfg, id) => { cfg.overflowMode = id },
-      )),
+      ))),
       controls.slider({
         title: 'Helper size',
         min: 60,
@@ -157,23 +185,25 @@ export function subagentsTab(page) {
       fixedPicker,
     ]),
     section('What they wear', [
-      controls.toggle({
+      unlessOwn(controls.toggle({
         title: 'Dress every helper',
         desc: 'Off, only Clawd and your own sprites wear outfits here. Opus, Codex and the others keep their own look.',
         get: cfg => cfg.avatars.dressAll,
         set: (cfg, v) => { cfg.avatars.dressAll = v },
-      }),
+      })),
       choice(
         'What they wear',
         [
           { id: 'squad', label: 'Squad', desc: 'The outfits set below' },
+          { id: 'own', label: 'Each their own', desc: 'Random hair, clothes and more for every agent' },
           { id: 'lead', label: "The lead's outfit", desc: 'Everyone matches' },
           { id: 'none', label: 'Nothing', desc: 'Plain helpers' },
-        ].map(o => ({ ...o, picture: helpers(() => helperOutfits(o.id), () => helperAvatars().map(modelFor)) })),
+        ].map(o => ({ ...o, picture: o.id === 'own' ? helpers(() => helperOutfits('none'), undefined, SAMPLE_AGENTS.map(agent => ({ name: agent.id }))) : helpers(() => helperOutfits(o.id), () => helperAvatars().map(modelFor)) })),
         cfg => cfg.subagents.outfitMode,
         (cfg, id) => { cfg.subagents.outfitMode = id },
       ),
-      block('Places', 'Pick a place to change what that helper wears.', el('div', { className: 't3bc-ns-block' }, [tileGrid(places, 's', { 'aria-label': 'Places' }), editor])),
+      onlyIf(isOwn, block('Let agents choose', 'To let agents pick their own hair, clothes and mood, add this address to the MCP servers of T3 Code. Until an agent picks, it gets a random look.', el('dl', { className: 't3bc-ns-paths' }, [el('dt', { text: 'Address' }), el('dd', {}, [el('code', { text: `${page.bridgeUrl}/mcp` })])]))),
+      unlessOwn(block('Places', 'Pick a place to change what that helper wears.', el('div', { className: 't3bc-ns-block' }, [tileGrid(places, 's', { 'aria-label': 'Places' }), editor]))),
     ]),
     section('Squads', [
       tileGrid(

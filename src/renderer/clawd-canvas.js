@@ -1,14 +1,21 @@
 import { ACTIONS } from '../activity.mjs'
 import { resolveAvatarId } from '../avatars/index.js'
 import { drawPlane, HEADROOM, Pen } from './action-art.js'
-import { actionOf, helperOutfits, helperParts, helperWidth, isStanding, leadParts, nextPose, paintParts, stillAt } from './actions.js'
+import { actionOf, faceOf, helperOutfits, helperParts, helperWidth, isStanding, leadParts, nextPose, paintParts, selfIn, stillAt } from './actions.js'
+import { CrowdView } from './crowd-view.js'
 import { Crew, EventFeed, isFreshRefusal, mayChange } from './stage-crew.js'
+import { Crowd } from './stage-crowd.js'
 import { formatCompactTokens } from './ticker.js'
 
 /** Canvas pixels to one of the engine's. */
 const SCALE = 2
 /** Actions in which his hands really type. */
 const TYPING = new Set(['edit', 'write', 'command', 'test', 'git', 'reply', 'message', 'issue', 'pr'])
+/** How high everyone may stand when all agents are shown, and what stays free beside them, in CSS pixels. */
+const CROWD_HEIGHT = 80
+const CROWD_MARGIN = 28
+/** The longest a plane takes, however far down the line it goes. */
+const MOST_FLIGHT_MS = 1400
 /** How long an agent that was just started may take to turn up before its plane leaves without it. */
 const AWAITS_MS = 2500
 
@@ -32,6 +39,9 @@ export class ClawdCanvasController {
     this.lastThreadId = undefined
     this.feed = new EventFeed(Date.now())
     this.crew = new Crew()
+    this.crowdView = null
+    this.crowdRoom = null
+    this.synced = null
     this.isNewThread = true
 
     // What he is doing: the pose now, the one before, and when it changed. The clock runs faster the busier he is.
@@ -118,7 +128,7 @@ export class ClawdCanvasController {
         continue
       }
       const other = mini ? agentId : 'away'
-      const lasts = mini ? 750 + this.crew.minis.indexOf(mini) * 140 : 900
+      const lasts = mini ? Math.min(MOST_FLIGHT_MS, 750 + this.crew.minis.indexOf(mini) * 140) : 900
       this.planes.push({ from: kind === 'result' ? other : 'lead', to: kind === 'result' ? 'lead' : other, startMs: nowMs, lasts })
       // One that is being hired comes up as its ticket lands.
       if (kind === 'delegate' && mini && nowMs - mini.bornAt < AWAITS_MS) mini.risesAt = nowMs + lasts
@@ -133,7 +143,8 @@ export class ClawdCanvasController {
     }
     const mini = this.crew.of(who)
     if (!mini) return [leadX - 26, -44]
-    return [leadX - (mini.at + 1) * each + (each * 20) / 38, 48 - (23 * each) / 38]
+    const { x, y, s } = this.crew.spot(mini, each)
+    return [leadX - x + 20 * s, 48 - y - 23 * s]
   }
 
   ensureMounted(composerAnchor, config) {
@@ -225,6 +236,8 @@ export class ClawdCanvasController {
   }
 
   unmount() {
+    this.crowdView?.destroy()
+    this.crowdView = null
     if (this.wrapEl && this.wrapEl.parentNode) {
       this.wrapEl.parentNode.removeChild(this.wrapEl)
     }
@@ -251,6 +264,7 @@ export class ClawdCanvasController {
     const subs = Array.isArray(state.activeSubagents) ? state.activeSubagents : []
     const hyperPreview = Boolean(config?.hyperspace?.previewMode)
 
+    const scrolled = this.tooltipEl.querySelector('.t3bc-hc-subs')?.scrollTop ?? 0
     this.tooltipEl.textContent = ''
 
     const head = document.createElement('div')
@@ -271,9 +285,11 @@ export class ClawdCanvasController {
     if (subs.length > 0) {
       const list = document.createElement('div')
       list.className = 't3bc-hc-subs'
-      for (const s of subs.slice(0, 5)) {
+      const most = config?.subagents?.everyone ? subs.length : 5
+      for (const s of subs.slice(0, most)) {
         const row = document.createElement('div')
         row.className = 't3bc-hc-sub'
+        if (s.level > 1) row.style.paddingLeft = `${Math.min(4, s.level - 1) * 12}px`
         const dot = document.createElement('span')
         dot.className = `t3bc-hc-dot is-${s.status || 'running'}`
         const lbl = document.createElement('span')
@@ -285,13 +301,14 @@ export class ClawdCanvasController {
         row.append(dot, lbl, does)
         list.appendChild(row)
       }
-      if (subs.length > 5) {
+      if (subs.length > most) {
         const more = document.createElement('div')
         more.className = 't3bc-hc-more'
-        more.textContent = `+${subs.length - 5} more running`
+        more.textContent = `+${subs.length - most} more running`
         list.appendChild(more)
       }
       this.tooltipEl.appendChild(list)
+      list.scrollTop = scrolled
     }
 
     const actions = document.createElement('div')
@@ -374,18 +391,40 @@ export class ClawdCanvasController {
     return {}
   }
 
+  /** How much room there is for everyone beside him. The same object for as long as that does not change. */
+  roomFor(composerAnchor, cssPerUnit, size, leadWidth, nowMs) {
+    if (this.crowdRoom && this.crowdRoom.unit === cssPerUnit && this.crowdRoom.size === size && nowMs - this.crowdRoom.at < 400) return this.crowdRoom.room
+    const width = Math.max(leadWidth / 2, Math.floor((composerAnchor.clientWidth - CROWD_MARGIN) / cssPerUnit - leadWidth))
+    const room = { width, height: CROWD_HEIGHT, most: size / 100 }
+    const isSame = this.crowdRoom && this.crowdRoom.room.width === width && this.crowdRoom.room.most === room.most
+    this.crowdRoom = { room: isSame ? this.crowdRoom.room : room, unit: cssPerUnit, size, at: nowMs }
+    return this.crowdRoom.room
+  }
+
   /** The names under the minis' own sky, as real text so it stays sharp in the app's font. */
   renderNames(show, cssPerUnit, each) {
-    const minis = show ? this.crew.present().filter(mini => mini.agent?.title) : []
+    // There is no room for the name of someone small, nor between two rows. Pointing at them tells it.
+    const isFree = show && !(this.crew.lines?.some(line => line.y > 0))
+    const minis = isFree ? this.crew.present().filter(mini => mini.agent?.title && this.crew.spot(mini, each).s * 38 * cssPerUnit >= 40) : []
     while (this.namesEl.childElementCount > minis.length) this.namesEl.lastElementChild.remove()
     minis.forEach((mini, i) => {
       const label = this.namesEl.children[i] ?? this.namesEl.appendChild(document.createElement('span'))
       if (label.textContent !== mini.agent.title) label.textContent = label.title = mini.agent.title
-      const place = `${Math.round((96 + mini.at * each) * cssPerUnit)}px`
+      const { x, y, s } = this.crew.spot(mini, each)
+      const place = `${Math.round((96 + x - 38 * s) * cssPerUnit)}px`
       if (label.style.right !== place) label.style.right = place
-      label.style.width = `${Math.round(each * cssPerUnit) - 3}px`
-      label.style.bottom = `${Math.round((each / 38) * 31 * cssPerUnit)}px`
+      label.style.width = `${Math.round(38 * s * cssPerUnit) - 3}px`
+      label.style.bottom = `${Math.round((y + 31 * s) * cssPerUnit)}px`
     })
+  }
+
+  /** Nobody is there yet: who is at work in the thread is simply there when it opens. */
+  startCrew(isCrowd = this.crew instanceof Crowd) {
+    this.crew = isCrowd ? new Crowd() : new Crew()
+    this.synced = null
+    this.planes = []
+    this.awaiting = []
+    this.isNewThread = true
   }
 
   update({ composerAnchor, config, state, nowMs, reducedMotion }) {
@@ -405,10 +444,7 @@ export class ClawdCanvasController {
       // The previous thread did not finish, we only stopped looking at it: no confetti, no old planes, no goodbyes.
       this.wasWorking = false
       this.feed = new EventFeed(Date.now())
-      this.crew = new Crew()
-      this.planes = []
-      this.awaiting = []
-      this.isNewThread = true
+      this.startCrew()
       this.lastThreadId = state.threadId
     }
 
@@ -436,11 +472,22 @@ export class ClawdCanvasController {
     const overflowMode = config.overflowMode || 'swarm'
     const maxMinis = config.showMinis === false ? 0 : Math.max(1, Math.min(4, Number(config.maxMinis) || 4))
     this.cap = overflowMode === 'badge' ? Math.min(1, maxMinis) : maxMinis
-    const isOverflow = activeSubs > this.cap && this.cap > 0
-    const agents = state.activeSubagents.concat(Array(Math.max(0, activeSubs - state.activeSubagents.length)).fill(null))
-    const isPopulating = this.isNewThread && agents.length > 0
+    const isCrowd = subsCfg.everyone === true && config.showMinis !== false
+    if (isCrowd !== this.crew instanceof Crowd) this.startCrew(isCrowd)
+    const isNarrow = Boolean(composerAnchor.closest('[data-side-chat-pane]'))
+    const cssPerUnit = ((4 / 3) * Math.max(50, Math.min(200, Number(config.size) || 100)) * (isNarrow ? 0.78 : 1)) / 100
+    const room = isCrowd ? this.roomFor(composerAnchor, cssPerUnit, subsCfg.size, engine.WIDTH, nowMs) : this.cap
+    if (isCrowd) this.cap = Infinity
+    const isPopulating = this.isNewThread && activeSubs > 0
     const before = this.crew.present().length
-    this.crew.sync(agents, this.cap, nowMs, this.isNewThread || reducedMotion)
+    const { synced } = this
+    if (!isCrowd || this.crew.isStale || synced?.agents !== state.activeSubagents || synced.count !== activeSubs || synced.room !== room) {
+      const agents = state.activeSubagents.concat(Array(Math.max(0, activeSubs - state.activeSubagents.length)).fill(null))
+      this.crew.sync(agents, room, nowMs, this.isNewThread || reducedMotion)
+      this.synced = { agents: state.activeSubagents, count: activeSubs, room }
+    }
+    const left = isCrowd ? this.crew.left : this.cap > 0 ? Math.max(0, activeSubs - this.cap) : 0
+    const isOverflow = left > 0
     if (isPopulating || working) this.isNewThread = false
     if (!isPopulating && this.crew.present().length > before && this.sound) this.sound.play('spawn', config)
 
@@ -484,11 +531,9 @@ export class ClawdCanvasController {
     }
 
     const each = helperWidth(engine, subsCfg.size)
-    const leadX = Math.ceil(this.crew.room() * each)
+    const leadX = Math.ceil(this.crew.extent(each))
     const unitW = leadX + engine.WIDTH
     const unitH = engine.HEIGHT + HEADROOM
-    const isNarrow = Boolean(composerAnchor.closest('[data-side-chat-pane]'))
-    const cssPerUnit = ((4 / 3) * Math.max(50, Math.min(200, Number(config.size) || 100)) * (isNarrow ? 0.78 : 1)) / 100
     const canvasW = unitW * SCALE
     const canvasH = unitH * SCALE
     if (this.canvas.width !== canvasW || this.canvas.height !== canvasH) {
@@ -508,7 +553,7 @@ export class ClawdCanvasController {
 
     // Overflow badge beside minis
     if (isOverflow) {
-      this.badgeEl.textContent = overflowMode === 'badge' ? `×${activeSubs}` : `+${activeSubs - this.cap} (${activeSubs})`
+      this.badgeEl.textContent = overflowMode === 'badge' && !isCrowd ? `×${activeSubs}` : `+${left} (${activeSubs})`
       this.badgeEl.style.display = 'inline-flex'
     } else {
       this.badgeEl.style.display = 'none'
@@ -530,36 +575,48 @@ export class ClawdCanvasController {
     const outfits = helperOutfits(config)
     const parts = []
     const riders = []
-    this.crew.minis.forEach((mini, i) => {
+    const partsOf = (mini, size, tiny = []) => {
       if (mini.reads && nowMs - mini.reads.at > engine.READS.page * 100) mini.reads = null
-      const { drop, stride, leaving } = Crew.stance(mini, nowMs, engine.HEIGHT)
+      const { drop, stride, leaving } = this.crew.constructor.stance(mini, nowMs, engine.HEIGHT)
+      const read = mini.reads ? (nowMs - mini.reads.at) / 100 : 0
+      const name = mini.agent?.agentKey ?? mini.agent?.id ?? `helper-${mini.look}`
+      return helperParts(
+        engine,
+        {
+          colour: mini.look,
+          age: reducedMotion ? 40 : this.clock + (isCrowd ? mini.order : mini.look) * 7,
+          action: mini.action,
+          status: mini.agent?.status,
+          avatar: avatarOf(mini.agent),
+          outfit: outfits[mini.look % 5],
+          self: selfIn(config, name, mini.agent?.look),
+          face: faceOf(config, name, reducedMotion ? 0 : this.clock, { unit: isCrowd ? cssPerUnit * (window.devicePixelRatio || 1) * mini.s : undefined, mood: mini.agent?.mood }),
+          reads: mini.reads ? { how: mini.reads.how, age: read, t: read } : undefined,
+          drop,
+          stride,
+          leaving,
+          isBlinking: (tick + (isCrowd ? mini.order : mini.look) * 19) % 74 === 0,
+          tiny,
+        },
+        { size, actOut: subsCfg.actOut && mini.action !== null, showStatus: subsCfg.showStatus },
+      )
+    }
+    if (isCrowd && this.crew.minis.length > 0) {
+      this.crowdView ??= new CrowdView(this.wrapEl)
+      this.crowdView.draw(this.crew, { engine, partsOf: mini => partsOf(mini, 100), nowMs, unit: cssPerUnit, leadWidth: engine.WIDTH, fx: config.fx || 'none', isInteractive: fxCfg.interactive !== false, isStill: reducedMotion })
+    } else if (this.crowdView) {
+      this.crowdView.destroy()
+      this.crowdView = null
+    }
+    if (!isCrowd) this.crew.minis.forEach((mini, i) => {
       const seats = isOverflow && overflowMode !== 'badge' && mini.goneAt === null ? (i < 2 ? [0, 1] : [i % 2]) : []
       const tiny = seats.map(seat => {
         const id = 100 + i * 2 + seat
         return { id, of: 0, age: 20 + tick + id * 5, seat, isBlinking: (tick + id * 11) % 63 === 0 }
       })
       riders.push(...tiny.map(one => ({ ...one, of: mini.look })))
-      const read = mini.reads ? (nowMs - mini.reads.at) / 100 : 0
-      const own = helperParts(
-        engine,
-        {
-          colour: mini.look,
-          age: reducedMotion ? 40 : this.clock + mini.look * 7,
-          action: mini.action,
-          status: mini.agent?.status,
-          avatar: avatarOf(mini.agent),
-          outfit: outfits[mini.look % 5],
-          reads: mini.reads ? { how: mini.reads.how, age: read, t: read } : undefined,
-          drop,
-          stride,
-          leaving,
-          isBlinking: (tick + mini.look * 19) % 74 === 0,
-          tiny,
-        },
-        { size: subsCfg.size, actOut: subsCfg.actOut && mini.action !== null, showStatus: subsCfg.showStatus },
-      )
       const x = leadX - (mini.at + 1) * each
-      for (const [px, py, w, h, color] of own) parts.push([px + x, py, w, h, color])
+      for (const [px, py, w, h, color] of partsOf(mini, subsCfg.size, tiny)) parts.push([px + x, py, w, h, color])
     })
 
     const { idle, between } = reducedMotion ? {} : this.pastime(engine, config, nowMs, tick)
@@ -570,8 +627,11 @@ export class ClawdCanvasController {
       computer: this.computer,
       outfit: config.him ?? {},
       avatar: lead,
-      helpers: this.crew.minis.map((mini, i) => ({ id: mini.look, age: (nowMs - mini.bornAt) / 100 + 40, place: i, ...(mini.goneAt !== null && { leaving: (nowMs - mini.goneAt) / 100 }) })),
-      swarm: isOverflow && overflowMode === 'swarm' ? engine.swarmOf(0, activeSubs, tick) : undefined,
+      // In its own chat an agent looks as it did beside the one that started it. Anyone else wears his outfit until he picks a look.
+      self: state.isAgent || state.look ? selfIn(config, state.threadId, state.look) : undefined,
+      face: faceOf(config, state.threadId ?? 'lead', reducedMotion ? 0 : this.clock, { mood: state.mood }),
+      helpers: this.crew.minis.slice(0, isCrowd ? engine.MOST_HELPERS : undefined).map((mini, i) => ({ id: isCrowd ? i : mini.look, age: (nowMs - mini.bornAt) / 100 + 40, place: i, ...(mini.goneAt !== null && { leaving: (nowMs - mini.goneAt) / 100 }) })),
+      swarm: (isCrowd ? activeSubs > engine.MOST_HELPERS : isOverflow) && overflowMode === 'swarm' ? engine.swarmOf(0, activeSubs, tick) : undefined,
       helper: { avatar: avatarOf(null), outfit: outfits[this.crew.minis.length % 5] },
       idle,
       isBlinking: tick % 62 === 0,

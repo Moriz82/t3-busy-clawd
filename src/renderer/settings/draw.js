@@ -1,7 +1,7 @@
 /** Pictures of single performers and items, drawn with the engine. Whole scenes are drawn by actions.js. */
 import { castFrame, listAvatars, resolveAvatarId } from '../../avatars/index.js'
 import { drawPlane, Pen } from '../action-art.js'
-import { drawActionPreview, helperParts, leadParts, paintParts, stillAt } from '../actions.js'
+import { drawActionPreview, faceOf, helperParts, leadParts, paintParts, stillAt } from '../actions.js'
 
 const engine = () => window.__T3BC_ENGINE__
 const NOBODY = { helpers: [], room: 0 }
@@ -55,16 +55,16 @@ export function drawPortrait(canvas, { avatar, outfit = {}, fx, ms, playing }) {
 const HELPER_STEP = 20
 
 /** Helpers up close from x = 0, one every HELPER_STEP: without their laptops the outfits can be seen. */
-const helperBodies = (outfits, avatars, ms) =>
+const helperBodies = (outfits, avatars, ms, selves = []) =>
   avatars.flatMap((avatar, i) =>
-    helperParts(engine(), { colour: i + 1, age: 40 + ms / 100 + i * 9, avatar, outfit: outfits[i] }, { size: 100, actOut: false, showStatus: false })
+    helperParts(engine(), { colour: i + 1, age: 40 + ms / 100 + i * 9, avatar, outfit: outfits[i], self: selves[i] }, { size: 100, actOut: false, showStatus: false })
       .filter(([x, , w]) => x + w <= HELPER_STEP)
       .map(([x, ...rest]) => [x + i * HELPER_STEP, ...rest]),
   )
 
-/** A squad in order of its places. */
-export function drawSquad(canvas, { outfits, avatars, config, ms }) {
-  paint(canvas, helperBodies(outfits, avatars, ms), [0, engine().HEIGHT - 26, avatars.length * HELPER_STEP, 26], config.fx)
+/** A squad in order of its places. With `selves`, each { name }, they are someone in particular in clothes of their own. */
+export function drawSquad(canvas, { outfits, avatars, selves, config, ms }) {
+  paint(canvas, helperBodies(outfits, avatars, ms, selves), [0, engine().HEIGHT - 26, avatars.length * HELPER_STEP, 26], config.fx)
 }
 
 /** The lead in front, his squad behind him. */
@@ -119,6 +119,11 @@ export function drawEffect(canvas, effect, { avatar, outfit, fx, ms, playing }) 
   }
   const at = playing ? ms : 900
   const t = at / 100
+  if (effect === 'faces') {
+    const work = ['done', 'think', 'error', 'image', 'build', 'message', 'web']
+    const args = ['idle', 0, 0, undefined, { ...NOBODY, most: engine().MOST_HELPERS }, 0, undefined, false, { outfit }]
+    return paint(canvas, castFrame(engine(), args, { lead: avatar, minis: [], action: work[Math.floor(at / 1800) % work.length], faces: { lead: { seed: 1, t } } }), EFFECT_ROOM, fx)
+  }
   const action = { paperPlanes: 'idle', intensityScaling: 'command', evilMode: 'refused' }[effect] || 'done'
   const parts = leadParts(engine(), { pose: { action, t: action === 'command' ? t * 1.6 : action === 'refused' ? (playing ? t % 60 : 30) : t % 40, screen: null }, avatar, outfit, between: { cheer: 0 } })
   const pen = new Pen()

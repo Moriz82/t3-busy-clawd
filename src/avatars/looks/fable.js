@@ -7,6 +7,7 @@ export const fable = {
   arms: '#a63f20',
   dot: 1,
   feet: true,
+  hasMouth: true,
   art: [
     '.........c....................c.........',
     '.........cc..................cc.........',

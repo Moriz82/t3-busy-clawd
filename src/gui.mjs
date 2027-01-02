@@ -8,6 +8,7 @@ import { DEFAULT_QUIPS, HYPERSPACE_STYLES, HYPERSPACE_TRIGGERS, MATRIX_RAIN_MODE
 import { addSprite, loadSprites, removeSprite, watchSprites } from './custom-sprites.mjs'
 import { CYBER_ITEM_META, registerCyberWardrobe } from './cyber-wardrobe.mjs'
 import { renderGuiHtml } from './gui-html.mjs'
+import { createLookbook } from './lookbook.mjs'
 import { BUILTIN_BASES, THEME_PRESETS } from './palettes.mjs'
 import { pluginStatus } from './plugin-install.mjs'
 import { encodePng, parseHexColor } from './png.mjs'
@@ -281,6 +282,7 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
   }
 
   const broadcastConfig = cfg => broadcast('config', cfg)
+  const lookbook = createLookbook({ baseDir })
   const spriteWatcher = watchSprites(() => broadcast('sprites', { changed: true }))
 
   const getThumb = key => {
@@ -356,13 +358,25 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
       if (req.method === 'GET' && url.pathname === '/api/telemetry') {
         const threadId = url.searchParams.get('threadId')
         const cfg = loadConfig()
-        const snap = await readLiveTelemetrySnapshot({ baseDir, threadId })
+        const snap = await readLiveTelemetrySnapshot({ baseDir, threadId, everyone: cfg.subagents.everyone })
         const display = computeSubagentDisplay({
           activeCount: snap.activeSubagentCount,
           maxMinis: cfg.maxMinis,
           overflowMode: cfg.overflowMode,
         })
-        return sendJson(res, 200, { ...snap, display })
+        return sendJson(res, 200, { ...lookbook.dress(snap), display })
+      }
+      // For T3 Code to give to its agents. Every answer is whole, so there is no stream to open with a GET and no session to end.
+      if (url.pathname === '/mcp') {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { ...CORS_HEADERS, Allow: 'POST' })
+          return res.end()
+        }
+        const body = await readJsonBody(req, 20_000)
+        const answers = [body].flat().map(lookbook.answer).filter(Boolean)
+        if (answers.length > 0) return sendJson(res, 200, Array.isArray(body) ? answers : answers[0])
+        res.writeHead(202, CORS_HEADERS)
+        return res.end()
       }
       if (req.method === 'GET' && url.pathname === '/api/plugin-status') {
         return sendJson(res, 200, pluginStatus({ baseDir }))
@@ -556,6 +570,7 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
           new Promise(done => {
             watcher.stop()
             spriteWatcher.close()
+            lookbook.close()
             for (const client of sseClients) {
               try {
                 client.end()

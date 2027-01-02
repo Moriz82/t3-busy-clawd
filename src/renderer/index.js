@@ -80,7 +80,7 @@ function bootBusyClawdRenderer() {
     maxMinis: 4,
     overflowMode: 'swarm',
     avatars: { lead: 'auto', providers: {}, models: {} },
-    subagents: { avatarMode: 'auto', avatar: 'clawd', outfitMode: 'squad', size: 100, actOut: true, showNames: false, showStatus: true },
+    subagents: { everyone: false, avatarMode: 'auto', avatar: 'clawd', outfitMode: 'squad', size: 100, actOut: true, showNames: false, showStatus: true },
     ticker: { enabled: true, placement: 'top-left', showTokens: true, showElapsed: true, rotateSec: 4.5, excludeDefaults: false, customQuips: [] },
     hyperspace: { style: 'backdrop-rail', trigger: 'ultracode-workflow', opacity: 0.72, warpSpeed: 1, showInteractions: true, ignoreReducedMotion: false, previewMode: false },
     effects: {
@@ -89,6 +89,7 @@ function bootBusyClawdRenderer() {
       idleLife: true,
       interactive: true,
       celebrations: true,
+      faces: true,
       evilMode: true,
       intensityScaling: true,
       matrixRain: 'auto',
