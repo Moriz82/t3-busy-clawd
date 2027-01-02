@@ -798,6 +798,7 @@ export function renderGuiHtml() {
                 <input id="rng-sim-subs" type="range" min="0" max="25" step="1" value="3" />
               </div>
             </div>
+            <label class="toggle-label"><input type="checkbox" id="chk-everyone" /> Show every agent in T3 Code, also the ones that agents start (no maximum)</label>
           </div>
 
           <div class="section-card">
@@ -1308,6 +1309,7 @@ function syncFormControls() {
   document.getElementById('sel-computer').value = String(state.config.computer ?? 0);
   document.getElementById('sel-idle').value = state.config.idle ?? 'default';
   document.getElementById('chk-show-minis').checked = Boolean(state.config.showMinis);
+  document.getElementById('chk-everyone').checked = Boolean(state.config.subagents.everyone);
   document.getElementById('sel-max-minis').value = String(state.config.maxMinis ?? 4);
   document.getElementById('sel-overflow').value = state.config.overflowMode ?? 'swarm';
   document.getElementById('sel-base').value = state.config.base ?? 't3-code';
@@ -1625,6 +1627,7 @@ async function init() {
   // Controls
   selComp.onchange = e => { state.config.computer = Number(e.target.value); scheduleRefresh(true); };
   selIdle.onchange = e => { state.config.idle = e.target.value; scheduleRefresh(true); };
+  document.getElementById('chk-everyone').onchange = e => { state.config.subagents.everyone = e.target.checked; saveLiveConfigOnly(); };
   document.getElementById('chk-show-minis').onchange = e => { state.config.showMinis = e.target.checked; scheduleRefresh(true); };
   selBase.onchange = e => { state.config.base = e.target.value; renderPresets(); scheduleRefresh(true); };
   selFx.onchange = e => { state.config.fx = e.target.value; renderPresets(); scheduleRefresh(true); };

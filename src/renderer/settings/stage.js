@@ -11,6 +11,8 @@ import { el, iconButton } from './dom.js'
 
 const FRAME_MS = 1000 / 24
 const MOST_AGENTS = 9
+/** With every agent shown there is more to see. */
+const MOST_OF_EVERYONE = 60
 const DETAILS = { read: 'config.mjs', edit: 'ticker.js', write: 'actions.js', search: 'castFrame', web: 'T3 Code docs', message: 'Release notes', delegate: 'Test runner', skill: 'frontend-design', pr: '#42', issue: '#17', image: 'icon.png' }
 
 /** Agents as the chat would report them, on different providers so automatic avatars differ. */
@@ -22,10 +24,23 @@ export const SAMPLE_AGENTS = [
   { title: 'Reviewer', driver: 'claudeAgent', provider: 'claude', model: 'claude-haiku-4-5', action: 'read' },
 ].map((agent, i) => ({ ...agent, id: `sample-${i}`, status: 'running', actionDetail: null }))
 
+/** Who started the agent in this place when every agent is shown, or null for the lead. With more agents there are more families. */
+function starterOf(i) {
+  if (i < 3 || i % 8 === 0) return null
+  if (i % 7 === 6) return i - 3
+  const family = i % (3 + Math.floor(i / 8))
+  return family < 3 ? family : (family - 2) * 8
+}
+const levelOf = i => (starterOf(i) === null ? 1 : levelOf(starterOf(i)) + 1)
+
 /** The state the renderer would hold while `action` runs with `agents` agents. */
-export function sampleState({ action, agents, turn = 0, who, startedAt }) {
+export function sampleState({ action, agents, everyone = false, turn = 0, who, startedAt }) {
   const { scene, group, label } = ACTIONS[action]
-  const activeSubagents = Array.from({ length: agents }, (_, i) => ({ ...SAMPLE_AGENTS[i % SAMPLE_AGENTS.length], id: `sample-${i}` }))
+  const activeSubagents = Array.from({ length: agents }, (_, i) => ({
+    ...SAMPLE_AGENTS[i % SAMPLE_AGENTS.length],
+    id: `sample-${i}`,
+    ...(everyone && { level: levelOf(i), parentKey: starterOf(i) === null ? null : `sample-${starterOf(i)}` }),
+  }))
   const kind = { message: 'message', delegate: 'delegate', wait: 'result' }[action]
   return {
     ...who,
@@ -69,10 +84,10 @@ export class MockChat {
 
   /** backdrop: 'hyperspace', 'rain' or null. */
   draw({ config, action, agents, who, nowMs, reducedMotion, backdrop = null }) {
-    const state = sampleState({ action, agents, who, turn: Math.floor(nowMs / TURN_MS), startedAt: this.startedAt })
+    const state = sampleState({ action, agents, everyone: config.subagents.everyone, who, turn: Math.floor(nowMs / TURN_MS), startedAt: this.startedAt })
     if (reducedMotion) this.clawd.lastFrameAt = 0
     this.clawd.update({ composerAnchor: this.anchor, config, state, nowMs, reducedMotion })
-    this.ticker?.update({ pane: this.node, composerAnchor: this.anchor, composerForm: this.composer, config, state, nowMs })
+    this.ticker?.update({ pane: this.node, composerAnchor: this.anchor, composerForm: this.composer, config, state, nowMs, stageEl: config.subagents.everyone ? this.clawd.wrapEl : null })
     if (!backdrop && action !== 'refused') {
       this.space?.destroy()
       return
@@ -121,9 +136,9 @@ export class SettingsStage {
       this.select,
       iconButton('next', 'Next action', () => this.step(1)),
       el('span', { className: 't3bc-ns-grow' }),
-      iconButton('minus', 'Fewer agents', () => this.setAgents(this.agents - 1)),
+      iconButton('minus', 'Fewer agents', () => this.setAgents(this.agents - (this.agents > 10 ? 5 : 1))),
       this.agentText,
-      iconButton('plus', 'More agents', () => this.setAgents(this.agents + 1)),
+      iconButton('plus', 'More agents', () => this.setAgents(this.agents + (this.agents >= 10 ? 5 : 1))),
     ])
     this.chat = new MockChat({ composer })
     this.off = el('div', { className: 't3bc-ns-stage-off', hidden: true }, [
@@ -152,8 +167,8 @@ export class SettingsStage {
     this.chat.clawd.arrival = { which, startMs: performance.now() }
   }
 
-  setAgents(count) {
-    this.agents = Math.max(0, Math.min(MOST_AGENTS, count))
+  setAgents(count, everyone = this.getConfig().subagents.everyone) {
+    this.agents = Math.max(0, Math.min(everyone ? MOST_OF_EVERYONE : MOST_AGENTS, count))
     this.agentText.textContent = this.agents === 1 ? '1 agent' : `${this.agents} agents`
     this.invalidate()
   }
@@ -181,7 +196,11 @@ export class SettingsStage {
 
   showBackdrop(backdrop) {
     this.backdrop = backdrop
-    this.node.classList.toggle('is-tall', backdrop !== null)
+    this.setTall(backdrop !== null)
+  }
+
+  setTall(isTall) {
+    this.node.classList.toggle('is-tall', isTall)
     this.invalidate()
   }
 

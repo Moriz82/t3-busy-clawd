@@ -84,6 +84,37 @@ export const STAGE_CSS = `
   background: color-mix(in srgb, var(--card, #111114) 88%, transparent);
 }
 
+/* Everyone: the crowd beside him has a canvas of its own. */
+.t3bc-crowd-canvas {
+  position: absolute;
+  bottom: 0;
+  pointer-events: none;
+}
+.t3bc-crowd-label {
+  position: absolute;
+  display: grid;
+  max-width: 260px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  background: color-mix(in srgb, var(--popover, var(--card, #111114)) 96%, transparent);
+  color: var(--foreground, #f4f4f6);
+  border: 1px solid var(--border, #27272f);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  z-index: 46;
+}
+.t3bc-crowd-label[hidden] { display: none; }
+.t3bc-crowd-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t3bc-crowd-label > span:first-child { font-weight: 600; }
+.t3bc-crowd-label > span:not(:first-child) { color: var(--muted-foreground, #8c8c99); }
+.t3bc-crowd-label > span:empty { display: none; }
+
 /* Hover Status Card */
 .t3bc-hover-card {
   position: absolute;
@@ -134,8 +165,11 @@ export const STAGE_CSS = `
   margin-bottom: 8px;
   padding-top: 6px;
   border-top: 1px solid var(--border, #24242c);
+  max-height: 240px;
+  overflow-y: auto;
 }
 .t3bc-hc-sub {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;

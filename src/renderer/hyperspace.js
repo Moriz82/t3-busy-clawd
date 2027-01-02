@@ -294,7 +294,8 @@ export function agentNodes(state, config, previewMode) {
   // A step's agent is also in activeSubagents, where more is known about it
   const agents = new Map((state.activeSubagents || []).map(a => [a.childThreadId || a.id, a]))
   for (const { step } of runningSteps(state)) add({ status: step.status, title: step.name, progress: step.said || step.detail, ...agents.get(step.threadId), id: step.threadId || step.name })
-  for (const agent of state.activeSubagents || []) if (!seen.has(agent.childThreadId)) add(agent)
+  const byLevel = (state.activeSubagents || []).toSorted((a, b) => (a.level ?? 1) - (b.level ?? 1))
+  for (const agent of byLevel) if (!seen.has(agent.childThreadId)) add(agent)
   if (nodes.length === 1 && previewMode) SAMPLE_AGENTS.forEach(add)
   return nodes.slice(0, MAX_NODES)
 }

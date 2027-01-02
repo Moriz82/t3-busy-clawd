@@ -186,8 +186,9 @@ export class StatusTickerController {
     const mine = this.el.getBoundingClientRect()
     const stage = stageEl?.isConnected ? stageEl.getBoundingClientRect() : null
     const overlaps = stage !== null && mine.left < stage.right && stage.left < mine.right
-    // The upper half of the stage is only headroom for props and confetti
-    this.el.style.setProperty('--t3bc-lift', overlaps ? `${Math.round(stage.height * 0.52)}px` : '0px')
+    // The upper half of the stage is only headroom for props and confetti, unless a crowd stands there.
+    const crowd = stageEl?.querySelector('.t3bc-crowd-canvas')?.offsetHeight ?? 0
+    this.el.style.setProperty('--t3bc-lift', overlaps ? `${Math.round(Math.max(stage.height * 0.52, crowd))}px` : '0px')
   }
 
   update({ pane, composerAnchor, composerForm, config, state, nowMs, stageEl }) {

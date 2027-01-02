@@ -86,17 +86,29 @@ export class Crew {
     this.minis = this.minis.filter(mini => mini.goneAt === null || now - mini.goneAt < HOP_MS + DUCK_MS)
     this.minis.forEach((mini, place) => {
       mini.at = Math.max(place, mini.at - elapsedMs / WALK_MS)
+    })
+    this.act(now)
+  }
+
+  /** Each goes on to what its agent does now. */
+  act(now) {
+    for (const mini of this.minis) {
       const wanted = mini.agent?.action
       if (wanted && wanted in ACTIONS && wanted !== mini.action && (mini.action === null || mayChange(wanted, mini.actionAt, now))) {
         mini.action = wanted
         mini.actionAt = now
       }
-    })
+    }
   }
 
-  /** How many places wide they stand. */
-  room() {
-    return this.minis.reduce((most, mini) => Math.max(most, mini.at + 1), 0)
+  /** How wide they stand. `each` is how wide a helper is. */
+  extent(each) {
+    return this.minis.reduce((most, mini) => Math.max(most, mini.at + 1), 0) * each
+  }
+
+  /** The left side of its place, counted from the lead outwards, its feet, counted upwards, and its size. */
+  spot(mini, each) {
+    return { x: (mini.at + 1) * each, y: 0, s: each / 38 }
   }
 
   isMoving(now) {

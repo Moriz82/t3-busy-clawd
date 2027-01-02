@@ -29,7 +29,7 @@ function fixture({ runStatus = 'running' } = {}) {
   put('runs', 'r', 't', 'work-claude', runStatus, ago(60_000), 2, JSON.stringify({ modelSelection: { instanceId: 'work-claude', model: 'claude-opus-5-6' } }))
   let ordinal = 0
   return {
-    snap: () => queryLiveTelemetry(db, { threadId: 't', nowMs: NOW }),
+    snap: options => queryLiveTelemetry(db, { threadId: 't', nowMs: NOW, ...options }),
     /** done = ms since it finished, or null while it runs */
     item(type, { done = null, started = 60_000, status = done === null ? 'running' : 'completed', run = 'r', thread = 't', ...payload } = {}) {
       const id = `i${++ordinal}`
@@ -181,6 +181,41 @@ test('a thread counts its own subagents and not the ones they start', () => {
   const snap = f.snap()
   assert.deepEqual(snap.activeSubagents.map(s => [s.id, s.action]), [['s1', 'wait']])
   assert.equal(snap.activeSubagentCount, 1)
+})
+
+test('with everyone shown, the agents of agents count too, each after the one that started it', () => {
+  const f = fixture()
+  f.subagent('s1', { started: 90_000, child: 'c1' })
+  f.subagent('s2', { started: 80_000, child: 'c2' })
+  f.subagent('s1a', { started: 50_000, thread: 'c1', child: 'c1a' })
+  f.subagent('s1b', { started: 40_000, thread: 'c1' })
+  f.subagent('s1a-deep', { started: 30_000, thread: 'c1a', child: 'c1a-deep' })
+  f.subagent('s1a-deep-waits', { started: 20_000, thread: 'c1a', child: 'c1a-deep', status: 'pending' })
+  f.item('subagent', { thread: 'c1', run: null })
+  f.subagent('not-here', { thread: 'other', child: 'o1' })
+  f.subagent('nor-here', { thread: 'o1' })
+  f.item('dynamic_tool', { thread: 'c1a-deep', run: null, done: 500, toolName: 'Read', input: { file_path: '/x/brief.md' } })
+  const snap = f.snap({ everyone: true })
+  assert.deepEqual(
+    snap.activeSubagents.map(s => [s.id, s.level, s.parentKey, s.action]),
+    [['s1', 1, null, 'wait'], ['s1a', 2, 'c1', 'think'], ['s1a-deep', 3, 'c1a', 'read'], ['s1b', 2, 'c1', 'think'], ['s2', 1, null, 'think']],
+  )
+  assert.deepEqual([snap.activeSubagentCount, snap.totalActiveSubagents], [5, 5])
+  assert.deepEqual(f.snap().activeSubagents.map(s => s.id).sort(), ['s1', 's2'])
+})
+
+test('with everyone shown, an agent is not missed when the one that started it is done', () => {
+  const f = fixture({ runStatus: 'completed' })
+  f.subagent('s1', { child: 'c1', done: 5000 })
+  f.subagent('s1a', { thread: 'c1', child: 'c1a', done: 4000 })
+  f.subagent('s1a-deep', { thread: 'c1a', child: 'deep' })
+  // Threads that would lead round in a circle do not hang it.
+  f.subagent('x', { thread: 'loop-1', child: 'loop-2' })
+  f.subagent('y', { thread: 'loop-2', child: 'loop-1' })
+  const snap = f.snap({ everyone: true })
+  assert.deepEqual(snap.activeSubagents.map(s => [s.id, s.level, s.parentKey]), [['s1a-deep', 3, null]])
+  // The thread itself is not at work: none of its own agents are.
+  assert.equal(snap.working, f.snap().working)
 })
 
 test('each subagent shows the newest step of its own thread', () => {

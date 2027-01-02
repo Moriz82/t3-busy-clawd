@@ -51,6 +51,7 @@ To see all IDs, run `node bin/t3-busy-clawd.mjs sprite list`.
 | `maxMinis` | The maximum number, `1` to `4` | `4` |
 | `overflowMode` | `swarm`, `compact` or `badge` | `swarm` |
 | `minis` | Five outfits, one for each place | Five empty outfits |
+| `subagents.everyone` | Shows every agent, also the agents that the subagents start | `false` |
 | `subagents.avatarMode` | `auto`, `lead` or `fixed` | `auto` |
 | `subagents.avatar` | The avatar for the `fixed` mode | `clawd` |
 | `subagents.outfitMode` | `squad`, `lead` or `none` | `squad` |
