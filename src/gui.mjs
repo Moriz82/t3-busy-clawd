@@ -356,7 +356,7 @@ export function startGuiServer({ port = 4193, host = '127.0.0.1', baseDir, openB
       if (req.method === 'GET' && url.pathname === '/api/telemetry') {
         const threadId = url.searchParams.get('threadId')
         const cfg = loadConfig()
-        const snap = await readLiveTelemetrySnapshot({ baseDir, threadId })
+        const snap = await readLiveTelemetrySnapshot({ baseDir, threadId, everyone: cfg.subagents.everyone })
         const display = computeSubagentDisplay({
           activeCount: snap.activeSubagentCount,
           maxMinis: cfg.maxMinis,

@@ -118,6 +118,11 @@ test('settings without a lead follow the model', () => {
   assert.equal(normalizeConfig({ avatars: { lead: 'opus' } }).avatars.lead, 'opus')
 })
 
+test('not every agent is shown unless the user wants it', () => {
+  assert.equal(normalizeConfig({}).subagents.everyone, false)
+  assert.equal(normalizeConfig({ subagents: { everyone: true } }).subagents.everyone, true)
+})
+
 test('the lead wears his outfit, and a built-in helper keeps its own look unless everyone is dressed', () => {
   const outfit = { hat: 'crown', clothes: Object.keys(engine.WARDROBE.clothes)[0] }
   const helpers = wears => [{ id: 3, look: 0, wears, age: 30, place: 0 }]

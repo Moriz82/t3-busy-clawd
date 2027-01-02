@@ -69,6 +69,7 @@ export const DEFAULT_CONFIG = {
     dressAll: false, // outfits also on helpers that have a look of their own; the lead always wears his
   },
   subagents: {
+    everyone: false, // true = every agent under the thread, also those its agents started, with no maximum
     avatarMode: 'auto', // auto = each agent's own provider and model, lead = same as the lead, fixed = avatar below
     avatar: 'clawd',
     outfitMode: 'squad', // squad = config.minis, lead = same as config.him, none = bare
@@ -162,6 +163,7 @@ export function normalizeConfig(parsed) {
       dressAll: rawAvatars.dressAll === true,
     },
     subagents: {
+      everyone: rawSubs.everyone === true,
       avatarMode: SUBAGENT_AVATAR_MODES.includes(rawSubs.avatarMode) ? rawSubs.avatarMode : base.subagents.avatarMode,
       avatar: avatarId(rawSubs.avatar, base.subagents.avatar),
       outfitMode: SUBAGENT_OUTFIT_MODES.includes(rawSubs.outfitMode) ? rawSubs.outfitMode : base.subagents.outfitMode,

@@ -4,7 +4,7 @@ The plugin shows one helper for each subagent that is active. A helper has the a
 
 The number of helpers is the same as the number of subagents that T3 Code shows for the chat. A subagent can have messages that wait for it. The plugin counts such a subagent one time only.
 
-A subagent can start its own subagents. To see their helpers, open the chat of that subagent.
+A subagent can start its own subagents. To see their helpers, open the chat of that subagent, or [show every agent](#show-every-agent).
 
 ![Helpers for nine subagents](../subagents-swarm.png)
 
@@ -22,6 +22,20 @@ There are three modes:
 
 To change the maximum, use **Most helpers at once**. You can select 1 to 4.
 
+## Show every agent
+
+Set **Show every agent** to on to see a helper for each agent that works for the chat: its subagents, the subagents that those start, and so on. There is no maximum of four helpers then.
+
+![A helper for each of 28 agents](../every-agent.png)
+
+- A subagent and the agents below it stand together on a line of one colour. They have the same outfit.
+- The subagents of the chat are the largest. The agents that they start are smaller.
+- When there are many agents, all helpers become smaller and stand in rows. The text of the chat moves up, so the helpers do not hide it.
+- To see the name of an agent, its action and the agent that started it, point at its helper.
+- To see a list of all agents, point at the lead.
+
+The counter above the message box of T3 Code still shows only the subagents of the chat.
+
 ## Settings for helpers
 
 Open **Settings**, then **Busy Clawd**, then **Subagents**.
@@ -29,6 +43,7 @@ Open **Settings**, then **Busy Clawd**, then **Subagents**.
 | Setting | Function |
 | --- | --- |
 | **Show helpers** | Sets the helpers to on or off |
+| **Show every agent** | Also shows the agents that the subagents start |
 | **Helper size** | Sets the size, from 60% to 140% |
 | **Act out their own work** | Each helper shows its own action |
 | **Show names** | Shows the name of each subagent |

@@ -13,6 +13,12 @@ const OVERFLOW = [
 
 export function subagentsTab(page) {
   const { controls, catalog, stage } = page
+  // Everyone needs the room, and the switch for it should not move from under the pointer
+  stage.setTall(true)
+  page.onLeave(() => {
+    stage.setTall(false)
+    stage.setAgents(Math.min(stage.agents, 9))
+  })
 
   /** Avatars of the helpers in the five places under the current choice, or under `mode`. */
   const helperAvatars = (mode = page.config().subagents.avatarMode) =>
@@ -35,7 +41,7 @@ export function subagentsTab(page) {
     const cover = page.canvas((_, ms, playing) => {
       const cfg = page.config()
       chat.draw({
-        config: { ...cfg, size: 100, position: 'right', overflowMode: mode.id, effects: { ...cfg.effects, enabled: true, interactive: false } },
+        config: { ...cfg, size: 100, position: 'right', overflowMode: mode.id, subagents: { ...cfg.subagents, everyone: false }, effects: { ...cfg.effects, enabled: true, interactive: false } },
         action: 'wait',
         agents: Math.min(4, cfg.maxMinis) + 3,
         who: page.who(),
@@ -90,6 +96,12 @@ export function subagentsTab(page) {
     return node
   })
 
+  // With everyone shown there are no places to run out of
+  const onlyForSome = node => {
+    controls.onSync(cfg => { node.hidden = cfg.subagents.everyone })
+    return node
+  }
+
   const squads = [{ id: '', name: 'No squad', minis: null }, ...catalog.crews]
 
   return stack([
@@ -100,7 +112,16 @@ export function subagentsTab(page) {
         get: cfg => cfg.showMinis !== false,
         set: (cfg, v) => { cfg.showMinis = v },
       }),
-      controls.segment({
+      controls.toggle({
+        title: 'Show every agent',
+        desc: 'Also the agents your agents started, and theirs. They get smaller when there are many, and pointing at one tells who it is.',
+        get: cfg => cfg.subagents.everyone,
+        set: (cfg, v) => {
+          cfg.subagents.everyone = v
+          stage.setAgents(v ? Math.max(stage.agents, 15) : stage.agents, v)
+        },
+      }),
+      onlyForSome(controls.segment({
         title: 'Most helpers at once',
         options: [1, 2, 3, 4].map(n => ({ id: n, label: String(n) })),
         get: cfg => Number(cfg.maxMinis),
@@ -108,13 +129,13 @@ export function subagentsTab(page) {
           cfg.maxMinis = n
           stage.setAgents(Math.max(stage.agents, n + 1))
         },
-      }),
-      block('When there are more agents than that', 'Shown here with three agents too many.', choice(
+      })),
+      onlyForSome(block('When there are more agents than that', 'Shown here with three agents too many.', choice(
         'When there are more agents',
         chats.map(({ id, label, desc, node }) => ({ id, label, desc, picture: node })),
         cfg => cfg.overflowMode,
         (cfg, id) => { cfg.overflowMode = id },
-      )),
+      ))),
       controls.slider({
         title: 'Helper size',
         min: 60,
