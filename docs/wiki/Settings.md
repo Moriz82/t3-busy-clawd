@@ -80,6 +80,7 @@ These are the effects:
 | --- | --- |
 | **Paper planes** | A plane flies when an agent sends a message |
 | **Idle life** | The lead makes small movements when there is no work |
+| **Facial expressions** | The lead and the helpers have a different face for each action |
 | **Petting and status card** | Click the lead to pet it. Point to the lead to see a status card. |
 | **Celebrations** | Confetti falls when the agent completes a turn |
 | **Evil after a refusal** | The lead gets horns and the chat becomes red when a safeguard stops the agent |

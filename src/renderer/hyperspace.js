@@ -5,6 +5,7 @@
  */
 import { ACTIONS } from '../activity.mjs'
 import { castFrame, keepsOwnLook, listAvatars, resolveAvatarId } from '../avatars/index.js'
+import { faceOf, selfIn, SMALL_UNIT } from './actions.js'
 import { Backdrop, fitCanvas, isDarkBehind } from './backdrop.js'
 import { hyperspaceMayMove, hyperspaceTitle } from './scope.js'
 import { isFreshRefusal } from './stage-crew.js'
@@ -272,6 +273,9 @@ export function agentNodes(state, config, previewMode) {
       detail: state.actionDetail,
       avatar: leadId,
       outfit: config.him,
+      self: state.isAgent || state.look ? selfIn(config, state.threadId, state.look) : undefined,
+      action: state.action,
+      face: faceOf(config, state.threadId ?? 'lead', 0, { mood: state.mood }),
     },
   ]
   const seen = new Set()
@@ -281,6 +285,7 @@ export function agentNodes(state, config, previewMode) {
     const { outfitMode } = config.subagents
     const place = nodes.length - 1
     const avatar = agentAvatarId(agent, config, leadId)
+    const name = agent.agentKey ?? agent.childThreadId ?? agent.id
     nodes.push({
       id: agent.id,
       title: agent.title || 'Agent',
@@ -289,6 +294,9 @@ export function agentNodes(state, config, previewMode) {
       detail: agent.actionDetail || agent.progress,
       avatar,
       outfit: keepsOwnLook(avatar) ? {} : outfitMode === 'lead' ? config.him : outfitMode === 'squad' ? config.minis[place % config.minis.length] : {},
+      self: selfIn(config, name, agent.look),
+      action: agent.status === 'waiting' ? 'wait' : agent.action,
+      face: faceOf(config, name, 0, { mood: agent.mood }),
     })
   }
   // A step's agent is also in activeSubagents, where more is known about it
@@ -395,15 +403,17 @@ export class Farewells {
 }
 
 /** One character standing with its feet at y, `height` tall. */
-function drawAgent(ctx, node, x, y, height, blink = false) {
+function drawAgent(ctx, node, x, y, height, { nowMs = 0, isBlinking = false } = {}) {
   const engine = globalThis.__T3BC_ENGINE__
   const [left, , width, tall] = PORTRAIT
-  const args = ['idle', 0, 0, undefined, { helpers: [], room: 0, most: engine.MOST_HELPERS }, 0, undefined, blink, { outfit: node.outfit }]
+  const args = ['idle', 0, 0, undefined, { helpers: [], room: 0, most: engine.MOST_HELPERS }, 0, undefined, isBlinking, { outfit: node.outfit }]
   const scale = height / tall
+  // He is drawn twice as fine as a helper, which is what the limit is for.
+  const isSmall = scale * 2 * ctx.getTransform().a < SMALL_UNIT
   const at = n => Math.round(n * scale)
   const x0 = Math.round(x - (left + width / 2) * scale)
   const y0 = Math.round(y - engine.HEIGHT * scale)
-  for (const [px, py, pw, ph, color] of castFrame(engine, args, { lead: node.avatar, minis: [] })) {
+  for (const [px, py, pw, ph, color] of castFrame(engine, args, { lead: node.avatar, minis: [], action: node.status === 'done' ? 'done' : node.action === 'refused' ? 'idle' : node.action, selves: { lead: node.self }, faces: { lead: node.face && { ...node.face, t: nowMs / 100, isSmall } } })) {
     ctx.fillStyle = color
     ctx.fillRect(x0 + at(px), y0 + at(py), Math.max(1, at(px + pw) - at(px)), Math.max(1, at(py + ph) - at(py)))
   }
@@ -443,7 +453,7 @@ function drawStage(ctx, w, h, { nodes, packets, showInteractions, font, nowMs, t
   nodes.forEach((node, i) => {
     const { x, y } = spots.get(node.id)
     const height = (i === 0 ? 34 : 26) * scale
-    drawAgent(ctx, node, x, y + height / 2, height, Math.floor(nowMs / 100 + i * 19) % 62 === 0)
+    drawAgent(ctx, node, x, y + height / 2, height, { nowMs, isBlinking: Math.floor(nowMs / 100 + i * 19) % 62 === 0 })
     if (!labels) return
     const room = i === 0 ? w * 0.18 : step * (nodes.length > 4 ? 1.7 : 0.95)
     const line = (text, weight, color, bottom) => {
@@ -591,7 +601,7 @@ export class HyperspaceAndRainController {
       const { ctx, w, h } = fitCanvas(chips.children[i].firstChild, 2)
       if (!w) return
       ctx.clearRect(0, 0, w, h)
-      drawAgent(ctx, node, w / 2, h, h)
+      drawAgent(ctx, node, w / 2, h, h, { nowMs })
     })
   }
 

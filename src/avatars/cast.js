@@ -1,6 +1,8 @@
 import { ACTIONS } from '../activity.mjs'
 import { evilLook, glare, hornsAt, redden } from './evil.js'
-import { BODY_WIDTH } from './shapes.js'
+import { eyeParts, faceAt, mouthParts } from './faces.js'
+import { DYED, hasMouth, isOnEyes, ownLook } from './selves.js'
+import { BODY_WIDTH, compileSkin } from './shapes.js'
 
 /**
  * Draws a frame with each performer as their own character, without a change to the engine.
@@ -25,9 +27,14 @@ const LAPTOP_TOP = 33.4
 
 const half = n => Math.round(n * 2) / 2
 const stages = new WeakMap()
+/** Clawd as a skin, for when more than his outfit is to be drawn on him. */
+const CLAWD = compileSkin({ colors: { body: CLAY, hands: HAND } })
 
-/** `look` = a compiled skin or sheet, or null for Clawd himself. */
-const performer = (look, { evil = 0, isMini, isBare, hasHat, hat, t, names }) => ({ look, evil, isMini, isBare, hasHat, hat, t, names, isSheet: look !== null && 'rows' in look, at: null, laptop: null, hasLegs: false })
+/**
+ * `look` = a compiled skin or sheet, or null for Clawd himself. `face` is from faceAt, or null for the plain eyes of the engine,
+ * and `seen` is where his eyes were so far in this frame.
+ */
+const performer = (look, { evil = 0, isMini, isBare, hasHat, hat, t, names, face = null, accessory }) => ({ look, evil, isMini, isBare, hasHat, hat, t, names, face, hasMouth: hasMouth(accessory) && !look?.hasMouth, isFixed: isOnEyes(accessory), isPatched: accessory === 'patch', ahead: 0, seen: [], dots: 0, dye: null, isSheet: look !== null && 'rows' in look, at: null, laptop: null, hasLegs: false })
 
 function stageFor(engine) {
   const known = stages.get(engine.paint)
@@ -35,7 +42,7 @@ function stageFor(engine) {
   const { paint } = engine
   let { parts, origin, head } = paint
   /** `now` is there while a cast is on. */
-  const stage = { now: null, props: 0 }
+  const stage = { now: null, props: 0, garment: null }
 
   Object.defineProperties(paint, {
     parts: {
@@ -76,6 +83,29 @@ function stageFor(engine) {
       }
     }
   }
+  // This is in pieces that look just like an eye that blinks.
+  const { patch } = engine.WARDROBE.accessory
+  for (const piece of ['body', 'face']) {
+    const draw = patch[piece]
+    patch[piece] = (...args) => {
+      stage.props++
+      draw(...args)
+      stage.props--
+    }
+  }
+  // While something that comes in other colors is drawn, it is known which one it is.
+  for (const id of Object.keys(DYED)) {
+    const garment = engine.WARDROBE.clothes[id]
+    for (const piece of ['icon', 'body', 'arm']) {
+      const draw = garment?.[piece]
+      if (!draw) continue
+      garment[piece] = (...args) => {
+        stage.garment = id
+        draw(...args)
+        stage.garment = null
+      }
+    }
+  }
   stages.set(paint, stage)
   return stage
 }
@@ -90,6 +120,8 @@ function take(engine, stage, part) {
   const { parts, who } = now
   const color = part[4]
   if (now.isRaw || stage.props > 0) return lay(parts, part)
+  const dyed = stage.garment !== null && who?.dye ? who.dye[DYED[stage.garment].indexOf(color)] : undefined
+  if (dyed !== undefined) return lay(parts, [...part.slice(0, 4), dyed])
   if (who !== null && who.isMini) return takeMini(engine, now, who, part)
 
   const from = now.scene === 'bar' ? guestAt(now, part[0]) : who
@@ -129,6 +161,7 @@ const guestAt = (now, x) => (x < now.leadAt + 5 ? now.guests[0] : x >= now.leadA
 function takeEye(parts, who, part, wide, high, most) {
   const [x, y, w, h, color] = part
   const { at, look, isSheet } = who
+  if (who.face !== null && color === INK && at !== null && !isSheet && drawFace(parts, who, part, wide / 24)) return
   const isEye = color === INK && at !== null && (isSheet || look.eyes) && w <= most && h <= most && w >= 1 && h >= 1 && x >= at[0] && x + w <= at[0] + wide + at[2] && y >= at[1] && y + h <= at[1] + high
   if (!isEye) lay(parts, part)
   else if (!isSheet) {
@@ -137,6 +170,41 @@ function takeEye(parts, who, part, wide, high, most) {
     if (look.glares) glare(eye, middle, wide / 24).forEach(one => lay(parts, one))
     else lay(parts, [...eye, look.eyes])
   }
+}
+
+const SMILING = { mouth: 'laugh' }
+/**
+ * Puts a face where the engine draws an eye, and answers whether it did. An eye is known by its size: one that is open, one that
+ * blinks, or the three dots of one that smiles, which stays as it is and gets a mouth to go with it.
+ */
+function drawFace(parts, who, [x, y, w, h], scale) {
+  const { at, look, face, seen } = who
+  if (seen.length === 2 || y < at[1] || y > at[1] + 9 * scale) return false
+  const isOpen = w === 2 * scale && h === 4 * scale
+  const isShut = w === 4 * scale && h === (scale === 1 ? 1 : 2 * scale)
+  const isDot = w === 2 * scale && h === 2 * scale
+  if (!isOpen && !isShut && !isDot) return false
+  const isMiddleDot = isDot && who.dots++ % 3 === 1
+  const [left, top] = isShut ? [x + scale, y - 2 * scale] : [x, y]
+  const middle = at[0] + (BODY_WIDTH * scale + at[2]) / 2
+  const inward = (isDot ? look.eye.smile : look.eye.inward) * scale
+  const eyes = look.eyes
+  // The engine has the eyes of someone at a screen close to the edge of the face, where there is only room for plain ones. Those of
+  // a helper go back there when it looks to its right. Until then it faces whoever watches.
+  if (seen.length === 0) who.ahead = isDot || who.isFixed ? 0 : who.isMini ? 2 * scale : Math.max(0, Math.min(2, left - at[0] - 7))
+  const { ahead } = who
+  if (who.isPatched && seen.length === 0) {
+    // What he does with the eye under his patch is not to be seen.
+  } else if (isDot) lay(parts, [x + (left < middle ? inward : -inward), y, w, h, eyes ?? INK])
+  else {
+    const side = seen.length
+    const shown = { x: left + (side === 0 ? inward : -inward) - ahead, y: top, side, scale, eyes, size: look.eye, isBlinking: isShut, turns: who.isFixed ? 0 : who.isMini ? 1 : 0.5 }
+    eyeParts(face, shown).forEach(one => lay(parts, one))
+  }
+  if (isDot && !isMiddleDot) return true
+  seen.push(left)
+  if (seen.length === 2 && who.hasMouth) mouthParts(isDot ? SMILING : face, { middle: (seen[0] + left) / 2 + scale - ahead, y: top, scale, eyes }).forEach(one => lay(parts, one))
+  return true
 }
 
 /** An open eye in its own size, and either of them nearer to the middle. A smile is drawn in dots and is wider than an eye. */
@@ -266,29 +334,40 @@ function drawSheet(engine, who, x, y, down) {
 /** Which rows of a sheet will do, the best first. */
 const rowsFor = (action, scene) => [...(action && action !== 'idle' ? [action, ACTIONS[action]?.scene] : []), scene, 'idle']
 
-/** engine.frame, with `looks` = { lead, minis } compiled, or null for Clawd himself. */
-export function drawCast(engine, args, { lead, minis, action, miniActions = [] }) {
+/**
+ * engine.frame, with `looks` = { lead, minis } compiled, or null for Clawd himself. `selves` and `faces` are { lead, minis } too:
+ * who of their kind each is, from selfOf, and { seed, t, isSmall } for one whose face is to go with what it does.
+ */
+export function drawCast(engine, args, { lead, minis, action, miniActions = [], selves = {}, faces = {} }) {
   const [scene, t, computer, shown, crew = { helpers: [], room: 0 }, down = 0, idle, isBlinking, between = {}] = args
   const isEvil = [action, ...miniActions].includes('refused')
-  if (!isEvil && lead === null && minis.every(look => look === null)) return engine.frame(...args)
+  const isPlain = !selves.lead && !faces.lead && !selves.minis && !faces.minis
+  if (!isEvil && isPlain && lead === null && minis.every(look => look === null)) return engine.frame(...args)
 
   const stage = stageFor(engine)
   const { WARDROBE } = engine
   const known = (slot, id) => (id !== undefined && Object.hasOwn(WARDROBE[slot], id) ? id : undefined)
   const isSheet = place => Boolean(minis[place] && 'rows' in minis[place])
-  const mini = (place, wears = {}, age) => {
+  /** The look of one of them, with a face and a self if it has those. */
+  const asOwn = (look, self, face) => (self ? ownLook(look, self) : face && look === null ? CLAWD : look)
+  const mini = (place, wears = {}, age, isGuest = false) => {
     const hat = known('hat', wears.hat)
     const isBare = isSheet(place) || (!hat && !known('clothes', wears.clothes) && !known('accessory', wears.accessory))
     const evil = miniActions[place] === 'refused' ? 1 : 0
-    const look = minis[place] ?? null
-    return performer(evil ? evilLook(look, evil, true) : look, { evil, isMini: true, isBare, hasHat: hat !== undefined, hat, t: age, names: rowsFor(miniActions[place], miniActions[place] ? undefined : 'idle') })
+    const [self, mood] = isGuest ? [] : [selves.minis?.[place], faces.minis?.[place]]
+    const face = mood ? faceAt(miniActions[place] ?? 'idle', mood) : null
+    const look = asOwn(minis[place] ?? null, self, face)
+    return Object.assign(performer(evil ? evilLook(look, evil, true) : look, { evil, isMini: true, isBare, hasHat: hat !== undefined, hat, t: age, names: rowsFor(miniActions[place], miniActions[place] ? undefined : 'idle'), face, accessory: wears.accessory }), { dye: self?.dye ?? null })
   }
   const outfit = between.outfit ?? {}
   const hat = known('hat', outfit.hat)
   const hasCap = scene === 'spent' || (scene === 'sleep' && (between.cap ?? 0) > 0)
   // The horns take most of a second to grow.
   const evil = action === 'refused' ? Math.max(0, Math.min(1, (t - 1) / 8)) : 0
-  const him = performer(evil > 0 ? evilLook(lead, evil, false) : lead, { evil, isMini: false, isBare: false, hasHat: hat !== undefined || hasCap, hat, t, names: rowsFor(action, scene) })
+  const face = faces.lead && evil === 0 ? faceAt(action ?? 'idle', faces.lead) : null
+  const own = asOwn(lead, selves.lead, face)
+  const him = performer(evil > 0 ? evilLook(own, evil, false) : own, { evil, isMini: false, isBare: false, hasHat: hat !== undefined || hasCap, hat, t, names: rowsFor(action, scene), face, accessory: outfit.accessory })
+  him.dye = selves.lead?.dye ?? null
   const [first, second] = between.guests ?? []
 
   // A sheet has its own clothes and its own way to stand about, so only a hat is put on it, and he keeps to his feet.
@@ -303,7 +382,7 @@ export function drawCast(engine, args, { lead, minis, action, miniActions = [] }
     lead: him,
     leadAt: his + HIS_LEFT,
     minis: new Map(crew.helpers.map(helper => [his - (helper.place + 1) * HELPER_WIDTH + HELPER_INSET, mini(helper.place, helper.wears, helper.age)])),
-    guests: scene === 'bar' ? [mini(0, first, t), mini(1, second, t)] : null,
+    guests: scene === 'bar' ? [mini(0, first, t, true), mini(1, second, t, true)] : null,
     scene,
     down,
     press: between.press?.p ?? t % engine.ROUND,
@@ -319,6 +398,7 @@ export function drawCast(engine, args, { lead, minis, action, miniActions = [] }
   } finally {
     stage.now = null
     stage.props = 0
+    stage.garment = null
   }
   delete now.parts.push
   return now.parts

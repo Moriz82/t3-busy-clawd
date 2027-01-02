@@ -3,7 +3,7 @@
  * go through here. Browser-safe, no DOM but the canvas it is handed.
  */
 import { ACTIONS } from '../activity.mjs'
-import { castFrame } from '../avatars/index.js'
+import { castFrame, numberOf } from '../avatars/index.js'
 import { ART, drawFlames, ease, HEADROOM, ICONS, LITTLE_SCREEN, Pen } from './action-art.js'
 
 const WIPE_MS = 350
@@ -81,12 +81,13 @@ function drawPerch(pen, engine, pose, computer, up, helper) {
  * Him, his desk and the layer for the action, with his own space from x = 0 to WIDTH.
  * `pose` is { action, t, screen }, `from` the pose before it and `since` how many milliseconds ago it gave way.
  * `helpers` and `swarm` are only what his team screen shows. `helper` is { avatar, outfit } for one that is being hired.
+ * `self` is from `selfIn`, to make him someone in particular, and `face` from `faceOf`.
  */
-export function leadParts(engine, { pose, from = null, since = Infinity, computer = 0, outfit = NONE, avatar = 'clawd', helpers = [], swarm, helper = {}, idle, isBlinking = false, between = NONE, scene: forced }) {
+export function leadParts(engine, { pose, from = null, since = Infinity, computer = 0, outfit = NONE, avatar = 'clawd', self, face, helpers = [], swarm, helper = {}, idle, isBlinking = false, between = NONE, scene: forced }) {
   const crew = { helpers, room: 0, most: 4, ...(swarm && { swarm }) }
   const pen = new Pen()
   pen.dx = engine.LEFT
-  const cast = { lead: avatar, minis: [] }
+  const cast = { lead: avatar, minis: [], selves: { lead: self }, faces: { lead: face } }
   const isUp = isStanding(pose.action)
   const wasUp = from ? isStanding(from.action) : isUp
   const draw = (one, down, extra = NONE) => {
@@ -153,7 +154,8 @@ export const STATUS_COLORS = { running: '#38bdf8', waiting: '#f472b6', pending: 
 
 /**
  * One helper with its laptop, from x = 0 to `helperWidth(size)`, its feet on the message box.
- * `helper` is { colour, age, action, status, avatar, outfit, reads, leaving, drop, stride, isBlinking, tiny }.
+ * `helper` is { colour, age, action, status, avatar, outfit, self, face, reads, leaving, drop, stride, isBlinking, tiny }.
+ * With a `self`, from `selfIn`, it is someone in particular and wears what that one does instead of the outfit.
  */
 export function helperParts(engine, helper, { size, actOut, showStatus }) {
   const { colour, age, drop = 0, tiny = [] } = helper
@@ -172,7 +174,7 @@ export function helperParts(engine, helper, { size, actOut, showStatus }) {
     ...(helper.reads && { reads: helper.reads }),
     ...(helper.leaving !== undefined && { leaving: helper.leaving }),
   }
-  const parts = castFrame(engine, ['idle', 0, 0, undefined, { helpers: [one], tiny: tiny.map(rider => ({ ...rider, of: id })), room: 1 }, engine.HEIGHT], { lead: 'clawd', minis: [helper.avatar ?? 'clawd'], miniActions: [actOut ? action : 'idle'] })
+  const parts = castFrame(engine, ['idle', 0, 0, undefined, { helpers: [one], tiny: tiny.map(rider => ({ ...rider, of: id })), room: 1 }, engine.HEIGHT], { lead: 'clawd', minis: [helper.avatar ?? 'clawd'], miniActions: [actOut ? action : 'idle'], selves: { minis: [helper.self] }, faces: { minis: [helper.face] } })
   const pen = new Pen()
   if (isActing && ICONS[action] && !helper.reads) {
     const [x, y] = [22, (tiny.length ? 11 : 20) - (Math.floor(age / 8) % 2) / 2]
@@ -205,10 +207,17 @@ export function paintParts(ctx, engine, parts, { scale, left = 0, top = 0, fx = 
   }
 }
 
+/** With fewer pixels of the screen than this to one of a helper's, there is no room for eyebrows. */
+export const SMALL_UNIT = 1.6
+/** The face of someone by that name, `t` tenths of a second in, or none if the config has no faces. `unit` is how many pixels of the screen one of the engine's takes, and `mood` what it picked itself. */
+export const faceOf = (config, name, t, { unit = 2, mood } = {}) => (config.effects?.faces === false ? undefined : { seed: numberOf(String(name)), t, isSmall: unit < SMALL_UNIT, mood })
+/** Who an agent is, by its key and what it picked itself, if they are each to look like someone in particular. */
+export const selfIn = (config, name, look) => (config.subagents.outfitMode === 'own' ? { name, look } : undefined)
+
 /** The look of the helper in each place, by the config's `subagents.outfitMode`. */
 export function helperOutfits(config) {
   const mode = config.subagents.outfitMode
-  return [0, 1, 2, 3, 4].map(i => (mode === 'none' ? {} : mode === 'lead' ? config.him : config.minis[i]) ?? {})
+  return [0, 1, 2, 3, 4].map(i => (mode === 'none' || mode === 'own' ? {} : mode === 'lead' ? config.him : config.minis[i]) ?? {})
 }
 
 /** A pose for a preview: it loops, and begins again where the action's own story does. */
@@ -260,6 +269,8 @@ export function drawCastPreview(canvas, { action = 'idle', config, avatar, outfi
     status: 'running',
     avatar: miniAvatars?.[i] ?? fallback,
     outfit: wears,
+    self: selfIn(config, `preview-${i}`),
+    face: faceOf(config, `preview-${i}`, pose.t),
     isBlinking: (Math.floor(pose.t) + i * 19) % 74 === 0,
   }))
   const parts = helpers.flatMap((helper, i) => {
@@ -271,6 +282,7 @@ export function drawCastPreview(canvas, { action = 'idle', config, avatar, outfi
     computer: computer ?? config.computer ?? 0,
     outfit: outfit ?? config.him ?? {},
     avatar: lead,
+    face: faceOf(config, 'lead', pose.t),
     helpers: helpers.map(({ colour, age }, i) => ({ id: colour, age: 200 + age, place: i })),
     helper: { avatar: miniAvatars?.[0] ?? fallback, outfit: helperOutfits(config)[0] },
     isBlinking: Math.floor(pose.t) % 62 === 0,

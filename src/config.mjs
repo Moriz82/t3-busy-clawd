@@ -43,7 +43,7 @@ export const HYPERSPACE_TRIGGERS = ['auto', 'ultracode-workflow', 'always']
 export const MATRIX_RAIN_MODES = ['auto', 'on', 'off']
 
 export const SUBAGENT_AVATAR_MODES = ['auto', 'lead', 'fixed']
-export const SUBAGENT_OUTFIT_MODES = ['squad', 'lead', 'none']
+export const SUBAGENT_OUTFIT_MODES = ['squad', 'own', 'lead', 'none']
 
 export const DEFAULT_CONFIG = {
   themeId: 't3-busy-clawd',
@@ -72,7 +72,7 @@ export const DEFAULT_CONFIG = {
     everyone: false, // true = every agent under the thread, also those its agents started, with no maximum
     avatarMode: 'auto', // auto = each agent's own provider and model, lead = same as the lead, fixed = avatar below
     avatar: 'clawd',
-    outfitMode: 'squad', // squad = config.minis, lead = same as config.him, none = bare
+    outfitMode: 'squad', // squad = config.minis, own = hair, clothes and more picked at random for each agent, lead = same as config.him, none = bare
     size: 100, // percent of the normal helper size
     actOut: true, // each helper shows its own current action
     showNames: false,
@@ -104,6 +104,7 @@ export const DEFAULT_CONFIG = {
     idleLife: true,
     interactive: true,
     celebrations: true,
+    faces: true, // faces that go with what everyone is doing
     evilMode: true,
     intensityScaling: true,
     matrixRain: 'auto',
@@ -201,6 +202,7 @@ export function normalizeConfig(parsed) {
       idleLife: rawFx.idleLife !== false,
       interactive: rawFx.interactive !== false,
       celebrations: rawFx.celebrations !== false,
+      faces: rawFx.faces !== false,
       evilMode: rawFx.evilMode !== false,
       intensityScaling: rawFx.intensityScaling !== false,
       matrixRain: MATRIX_RAIN_MODES.includes(rawFx.matrixRain) ? rawFx.matrixRain : base.effects.matrixRain,

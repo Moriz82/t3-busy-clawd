@@ -67,7 +67,9 @@ function currentStep(db, rows, nowMs) {
     // Starting an agent and changing the list are moments, though both items stay open long after.
     const momentAt = row.type === 'subagent' ? item.startedAt : row.type === 'todo_list' ? row.updated_at : open ? null : item.completedAt
     if (momentAt && nowMs - Date.parse(momentAt) > HOLD_MS) continue
-    const { action, detail } = row.status === 'failed' ? { action: isRefusal(item.failure) ? 'refused' : 'error', detail: null } : classifyItem(item)
+    const step = classifyItem(item)
+    if (!step) continue
+    const { action, detail } = row.status === 'failed' ? { action: isRefusal(item.failure) ? 'refused' : 'error', detail: null } : step
     return { action, actionDetail: detail, actionId: row.turn_item_id }
   }
   return null
@@ -800,6 +802,7 @@ export function queryLiveTelemetry(db, { threadId = null, everyone = false, user
   })
 
   const { ultracode, ...agent } = threadAgent(db, focalThreadId)
+  const isAgent = Boolean(focalThreadId && db.prepare(`SELECT 1 FROM orchestration_v2_projection_subagents WHERE child_thread_id = ? LIMIT 1`).get(focalThreadId))
   const tokens = extractTokenMetrics(db, focalThreadId)
   const { workflows, interactions } = queryWorkflowsAndInteractions(db, focalThreadId, subSnap, scoped, events)
 
@@ -819,6 +822,7 @@ export function queryLiveTelemetry(db, { threadId = null, everyone = false, user
     threadId: focalThreadId,
     working,
     ...agent,
+    isAgent,
     ...step,
     scene: ACTIONS[step.action].scene,
     toolLabel,

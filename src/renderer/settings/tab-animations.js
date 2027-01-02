@@ -7,6 +7,7 @@ const EFFECTS = [
   { key: 'idleLife', title: 'Idle life', desc: 'Small antics while he waits, silly thinking, and an entrance when you open a thread.' },
   { key: 'interactive', title: 'Petting and status card', desc: 'Click Clawd to pet him. Point at him to see tokens and agents.' },
   { key: 'celebrations', title: 'Celebrations', desc: 'Confetti and a cheer when a turn finishes.' },
+  { key: 'faces', title: 'Facial expressions', desc: 'He and every helper pull faces that go with what they are doing, and change them now and then.' },
   { key: 'evilMode', title: 'Evil after a refusal', desc: 'When a safeguard stops the agent, lightning strikes, he grows horns and the chat turns red until your next message. Pet him to calm him.' },
   { key: 'intensityScaling', title: 'Busier when it is busy', desc: 'Typing sparks and speed grow with the number of tools and agents.' },
 ]

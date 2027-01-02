@@ -1,6 +1,9 @@
 import { drawCast } from './cast.js'
 import { ROSTER } from './roster.js'
+import { numberOf, selfOf } from './selves.js'
 import { compileSheet, compileSkin } from './shapes.js'
+
+export { numberOf }
 
 /** Avatars: who is drawn. One entry point for the chat canvas, hyperspace and every settings preview. Browser-safe. */
 
@@ -75,7 +78,8 @@ export async function setCustomAvatars(sprites, read = readPng) {
     }
     const entry = { rev, info: { id, name, group: 'Your sprites', about, custom: true }, look: builtin.get('generic') }
     next.set(id, entry)
-    if (type === 'skin') entry.look = compileSkin(manifest)
+    // Whoever drew it may have given it a mouth.
+    if (type === 'skin') entry.look = compileSkin({ ...manifest, hasMouth: true })
     else pending.push(read(png).then(image => (entry.look = compileSheet(manifest, image))))
   }
   custom = next
@@ -132,11 +136,19 @@ export const modelFor = id => (keepsOwnLook(id) ? 'clawd' : id)
  * engine.frame with each performer drawn as their avatar.
  * args = the engine.frame arguments, in order. cast = { lead: avatarId, minis: avatarId[] (by place) }.
  * A sprite sheet also goes by `action` and `miniActions` (by place), ids from ACTIONS: without them, by the scene.
+ * `selves` = { lead, minis }, each { name, look }, makes them someone in particular, in clothes of their own: `look` is what
+ * they picked, and the rest follows from the name. `faces` = { lead, minis }, each
+ * { seed, t } with `t` in tenths of a second, gives them faces that go with the action or with the `mood` in there, and `isSmall` is for one that is only a few pixels tall.
  * Returns engine parts: [x, y, w, h, color][], in the same coordinate space.
  */
-export function castFrame(engine, args, { lead = 'clawd', minis = [], action, miniActions } = {}) {
-  if (args[4]?.helpers.some(({ place }) => keepsOwnLook(minis[place]))) {
-    args = args.with(4, { ...args[4], helpers: args[4].helpers.map(helper => (keepsOwnLook(minis[helper.place]) ? { ...helper, wears: {} } : helper)) })
+export function castFrame(engine, args, { lead = 'clawd', minis = [], action, miniActions, selves: asked = {}, faces } = {}) {
+  const made = (self, id = 'clawd') => (self ? selfOf(self.name, id, self.look ?? undefined) : undefined)
+  const selves = { lead: made(asked.lead, lead), minis: asked.minis?.map((self, place) => made(self, minis[place])) }
+  const wearsOf = ({ place, wears }) => selves.minis?.[place]?.wears ?? (keepsOwnLook(minis[place]) ? NOTHING : wears)
+  if (args[4]?.helpers.some(helper => wearsOf(helper) !== helper.wears)) {
+    args = args.with(4, { ...args[4], helpers: args[4].helpers.map(helper => ({ ...helper, wears: wearsOf(helper) })) })
   }
-  return drawCast(engine, args, { lead: lookOf(lead), minis: minis.map(lookOf), action, miniActions })
+  if (selves.lead) args = args.with(8, { ...args[8], outfit: selves.lead.wears })
+  return drawCast(engine, args, { lead: lookOf(lead), minis: minis.map(lookOf), action, miniActions, selves, faces })
 }
+const NOTHING = {}

@@ -1,7 +1,7 @@
 import { ACTIONS } from '../activity.mjs'
 import { resolveAvatarId } from '../avatars/index.js'
 import { drawPlane, HEADROOM, Pen } from './action-art.js'
-import { actionOf, helperOutfits, helperParts, helperWidth, isStanding, leadParts, nextPose, paintParts, stillAt } from './actions.js'
+import { actionOf, faceOf, helperOutfits, helperParts, helperWidth, isStanding, leadParts, nextPose, paintParts, selfIn, stillAt } from './actions.js'
 import { CrowdView } from './crowd-view.js'
 import { Crew, EventFeed, isFreshRefusal, mayChange } from './stage-crew.js'
 import { Crowd } from './stage-crowd.js'
@@ -579,6 +579,7 @@ export class ClawdCanvasController {
       if (mini.reads && nowMs - mini.reads.at > engine.READS.page * 100) mini.reads = null
       const { drop, stride, leaving } = this.crew.constructor.stance(mini, nowMs, engine.HEIGHT)
       const read = mini.reads ? (nowMs - mini.reads.at) / 100 : 0
+      const name = mini.agent?.agentKey ?? mini.agent?.id ?? `helper-${mini.look}`
       return helperParts(
         engine,
         {
@@ -588,6 +589,8 @@ export class ClawdCanvasController {
           status: mini.agent?.status,
           avatar: avatarOf(mini.agent),
           outfit: outfits[mini.look % 5],
+          self: selfIn(config, name, mini.agent?.look),
+          face: faceOf(config, name, reducedMotion ? 0 : this.clock, { unit: isCrowd ? cssPerUnit * (window.devicePixelRatio || 1) * mini.s : undefined, mood: mini.agent?.mood }),
           reads: mini.reads ? { how: mini.reads.how, age: read, t: read } : undefined,
           drop,
           stride,
@@ -624,6 +627,9 @@ export class ClawdCanvasController {
       computer: this.computer,
       outfit: config.him ?? {},
       avatar: lead,
+      // In its own chat an agent looks as it did beside the one that started it. Anyone else wears his outfit until he picks a look.
+      self: state.isAgent || state.look ? selfIn(config, state.threadId, state.look) : undefined,
+      face: faceOf(config, state.threadId ?? 'lead', reducedMotion ? 0 : this.clock, { mood: state.mood }),
       helpers: this.crew.minis.slice(0, isCrowd ? engine.MOST_HELPERS : undefined).map((mini, i) => ({ id: isCrowd ? i : mini.look, age: (nowMs - mini.bornAt) / 100 + 40, place: i, ...(mini.goneAt !== null && { leaving: (nowMs - mini.goneAt) / 100 }) })),
       swarm: (isCrowd ? activeSubs > engine.MOST_HELPERS : isOverflow) && overflowMode === 'swarm' ? engine.swarmOf(0, activeSubs, tick) : undefined,
       helper: { avatar: avatarOf(null), outfit: outfits[this.crew.minis.length % 5] },

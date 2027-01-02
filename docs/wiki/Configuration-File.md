@@ -54,7 +54,7 @@ To see all IDs, run `node bin/t3-busy-clawd.mjs sprite list`.
 | `subagents.everyone` | Shows every agent, also the agents that the subagents start | `false` |
 | `subagents.avatarMode` | `auto`, `lead` or `fixed` | `auto` |
 | `subagents.avatar` | The avatar for the `fixed` mode | `clawd` |
-| `subagents.outfitMode` | `squad`, `lead` or `none` | `squad` |
+| `subagents.outfitMode` | `squad`, `own`, `lead` or `none` | `squad` |
 | `subagents.size` | The size in percent, `60` to `140` | `100` |
 | `subagents.actOut` | Each helper shows its own action | `true` |
 | `subagents.showNames` | Shows names | `false` |
@@ -93,6 +93,7 @@ To see all IDs, run `node bin/t3-busy-clawd.mjs sprite list`.
 | `effects.idleLife` | Small movements and entrances | `true` |
 | `effects.interactive` | The status card and the petting function | `true` |
 | `effects.celebrations` | Confetti | `true` |
+| `effects.faces` | A different face for each action | `true` |
 | `effects.evilMode` | The evil lead and the red chat after a refusal | `true` |
 | `effects.intensityScaling` | More speed when there is more work | `true` |
 | `effects.matrixRain` | `auto`, `on` or `off` | `auto` |

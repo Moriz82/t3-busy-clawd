@@ -89,6 +89,7 @@ function bootBusyClawdRenderer() {
       idleLife: true,
       interactive: true,
       celebrations: true,
+      faces: true,
       evilMode: true,
       intensityScaling: true,
       matrixRain: 'auto',

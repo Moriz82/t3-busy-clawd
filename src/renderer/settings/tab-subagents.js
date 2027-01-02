@@ -32,8 +32,8 @@ export function subagentsTab(page) {
     if (mode === 'squad') return cfg.minis
     return cfg.minis.map(() => (mode === 'lead' ? cfg.him : {}))
   }
-  const helpers = (outfits, avatars = () => helperAvatars()) =>
-    page.canvas((c, ms, playing) => drawSquad(c, { outfits: outfits(), avatars: avatars(), config: page.config(), ms: playing ? ms : 0 }), 'hover', 'is-helpers')
+  const helpers = (outfits, avatars = () => helperAvatars(), selves = undefined) =>
+    page.canvas((c, ms, playing) => drawSquad(c, { outfits: outfits(), avatars: avatars(), selves, config: page.config(), ms: playing ? ms : 0 }), 'hover', 'is-helpers')
 
   const chats = OVERFLOW.map(mode => {
     const chat = new MockChat({ composer: el('div', { className: 't3bc-ns-mock-edge' }), ticker: false })
@@ -101,6 +101,13 @@ export function subagentsTab(page) {
     controls.onSync(cfg => { node.hidden = cfg.subagents.everyone })
     return node
   }
+
+  const isOwn = cfg => cfg.subagents.outfitMode === 'own'
+  const onlyIf = (isShown, node) => {
+    controls.onSync(cfg => { node.hidden = !isShown(cfg) })
+    return node
+  }
+  const unlessOwn = node => onlyIf(cfg => !isOwn(cfg), node)
 
   const squads = [{ id: '', name: 'No squad', minis: null }, ...catalog.crews]
 
@@ -178,23 +185,25 @@ export function subagentsTab(page) {
       fixedPicker,
     ]),
     section('What they wear', [
-      controls.toggle({
+      unlessOwn(controls.toggle({
         title: 'Dress every helper',
         desc: 'Off, only Clawd and your own sprites wear outfits here. Opus, Codex and the others keep their own look.',
         get: cfg => cfg.avatars.dressAll,
         set: (cfg, v) => { cfg.avatars.dressAll = v },
-      }),
+      })),
       choice(
         'What they wear',
         [
           { id: 'squad', label: 'Squad', desc: 'The outfits set below' },
+          { id: 'own', label: 'Each their own', desc: 'Random hair, clothes and more for every agent' },
           { id: 'lead', label: "The lead's outfit", desc: 'Everyone matches' },
           { id: 'none', label: 'Nothing', desc: 'Plain helpers' },
-        ].map(o => ({ ...o, picture: helpers(() => helperOutfits(o.id), () => helperAvatars().map(modelFor)) })),
+        ].map(o => ({ ...o, picture: o.id === 'own' ? helpers(() => helperOutfits('none'), undefined, SAMPLE_AGENTS.map(agent => ({ name: agent.id }))) : helpers(() => helperOutfits(o.id), () => helperAvatars().map(modelFor)) })),
         cfg => cfg.subagents.outfitMode,
         (cfg, id) => { cfg.subagents.outfitMode = id },
       ),
-      block('Places', 'Pick a place to change what that helper wears.', el('div', { className: 't3bc-ns-block' }, [tileGrid(places, 's', { 'aria-label': 'Places' }), editor])),
+      onlyIf(isOwn, block('Let agents choose', 'To let agents pick their own hair, clothes and mood, add this address to the MCP servers of T3 Code. Until an agent picks, it gets a random look.', el('dl', { className: 't3bc-ns-paths' }, [el('dt', { text: 'Address' }), el('dd', {}, [el('code', { text: `${page.bridgeUrl}/mcp` })])]))),
+      unlessOwn(block('Places', 'Pick a place to change what that helper wears.', el('div', { className: 't3bc-ns-block' }, [tileGrid(places, 's', { 'aria-label': 'Places' }), editor]))),
     ]),
     section('Squads', [
       tileGrid(

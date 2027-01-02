@@ -7,6 +7,7 @@ export const sonnet = {
   arms: '#2f5187',
   dot: 1,
   feet: true,
+  hasMouth: true,
   art: [
      '....................ffff................',
     '..................fff..f................',

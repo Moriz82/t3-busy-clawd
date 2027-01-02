@@ -729,6 +729,7 @@ export function renderGuiHtml() {
               <label class="toggle-label"><input type="checkbox" id="chk-fx-idlelife" checked /> 27 rotating idles + silly thinks + arrivals</label>
               <label class="toggle-label"><input type="checkbox" id="chk-fx-interact" checked /> Clickable/pettable Clawd + hover status card</label>
               <label class="toggle-label"><input type="checkbox" id="chk-fx-celebrate" checked /> Turn-complete pixel confetti &amp; fireworks</label>
+              <label class="toggle-label"><input type="checkbox" id="chk-fx-faces" checked /> Facial expressions that go with the work</label>
               <label class="toggle-label"><input type="checkbox" id="chk-fx-scale" checked /> Live intensity scaling &amp; typing sparks</label>
             </div>
             <div class="form-grid">
@@ -799,6 +800,7 @@ export function renderGuiHtml() {
               </div>
             </div>
             <label class="toggle-label"><input type="checkbox" id="chk-everyone" /> Show every agent in T3 Code, also the ones that agents start (no maximum)</label>
+            <label class="toggle-label"><input type="checkbox" id="chk-own" /> Every agent in T3 Code gets hair, clothes and accessories of its own, picked at random</label>
           </div>
 
           <div class="section-card">
@@ -1310,6 +1312,7 @@ function syncFormControls() {
   document.getElementById('sel-idle').value = state.config.idle ?? 'default';
   document.getElementById('chk-show-minis').checked = Boolean(state.config.showMinis);
   document.getElementById('chk-everyone').checked = Boolean(state.config.subagents.everyone);
+  document.getElementById('chk-own').checked = state.config.subagents.outfitMode === 'own';
   document.getElementById('sel-max-minis').value = String(state.config.maxMinis ?? 4);
   document.getElementById('sel-overflow').value = state.config.overflowMode ?? 'swarm';
   document.getElementById('sel-base').value = state.config.base ?? 't3-code';
@@ -1351,6 +1354,7 @@ function syncFormControls() {
   document.getElementById('chk-fx-idlelife').checked = fx.idleLife !== false;
   document.getElementById('chk-fx-interact').checked = fx.interactive !== false;
   document.getElementById('chk-fx-celebrate').checked = fx.celebrations !== false;
+  document.getElementById('chk-fx-faces').checked = fx.faces !== false;
   document.getElementById('chk-fx-scale').checked = fx.intensityScaling !== false;
   document.getElementById('sel-fx-rain').value = fx.matrixRain || 'auto';
   document.getElementById('rng-fx-rain-op').value = String(fx.matrixRainOpacity ?? 0.24);
@@ -1628,6 +1632,13 @@ async function init() {
   selComp.onchange = e => { state.config.computer = Number(e.target.value); scheduleRefresh(true); };
   selIdle.onchange = e => { state.config.idle = e.target.value; scheduleRefresh(true); };
   document.getElementById('chk-everyone').onchange = e => { state.config.subagents.everyone = e.target.checked; saveLiveConfigOnly(); };
+  let modeBefore = 'squad';
+  document.getElementById('chk-own').onchange = e => {
+    const { outfitMode } = state.config.subagents;
+    if (e.target.checked && outfitMode !== 'own') modeBefore = outfitMode;
+    state.config.subagents.outfitMode = e.target.checked ? 'own' : modeBefore;
+    saveLiveConfigOnly();
+  };
   document.getElementById('chk-show-minis').onchange = e => { state.config.showMinis = e.target.checked; scheduleRefresh(true); };
   selBase.onchange = e => { state.config.base = e.target.value; renderPresets(); scheduleRefresh(true); };
   selFx.onchange = e => { state.config.fx = e.target.value; renderPresets(); scheduleRefresh(true); };
@@ -1678,6 +1689,7 @@ async function init() {
   document.getElementById('chk-fx-idlelife').onchange = e => { state.config.effects.idleLife = e.target.checked; saveLiveConfigOnly(); };
   document.getElementById('chk-fx-interact').onchange = e => { state.config.effects.interactive = e.target.checked; saveLiveConfigOnly(); };
   document.getElementById('chk-fx-celebrate').onchange = e => { state.config.effects.celebrations = e.target.checked; saveLiveConfigOnly(); };
+  document.getElementById('chk-fx-faces').onchange = e => { state.config.effects.faces = e.target.checked; saveLiveConfigOnly(); };
   document.getElementById('chk-fx-scale').onchange = e => { state.config.effects.intensityScaling = e.target.checked; saveLiveConfigOnly(); };
   document.getElementById('sel-fx-rain').onchange = e => { state.config.effects.matrixRain = e.target.value; saveLiveConfigOnly(); };
   document.getElementById('rng-fx-rain-op').oninput = e => { state.config.effects.matrixRainOpacity = Number(e.target.value); document.getElementById('lbl-fx-rain-op').textContent = Math.round(Number(e.target.value) * 100) + '%'; };

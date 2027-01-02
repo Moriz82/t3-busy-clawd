@@ -68,9 +68,10 @@ function crownOf(rows, isMiddle) {
  * To look less like Clawd: with `feet: true` whatever is drawn under the body's 16 pixels is his feet, in place of the four legs.
  * `arms` is a color for the arms, or false for hands that float. `eye` is { wide, tall, inward, smile }, each in pixels: Clawd's
  * are 2 by 4, and `inward` moves both toward the middle, where 6 makes them one. `smile` is `inward` for smiling eyes.
+ * `hasMouth` says that there is one in the drawing, so that it is not given another.
  */
-export function compileSkin({ colors, art = [], dot = 2, feet = false, arms = colors.body, eye }) {
-  const skin = { body: colors.body, hands: colors.hands, eyes: colors.eyes ?? (eye ? '#1f1e1d' : null), eye: { wide: 2, tall: 4, inward: 0, smile: eye?.inward ?? 0, ...eye }, arms: arms || null, feet: null, cut: null, front: [], crown: [], around: [] }
+export function compileSkin({ colors, art = [], dot = 2, feet = false, arms = colors.body, eye, hasMouth = false }) {
+  const skin = { body: colors.body, hands: colors.hands, eyes: colors.eyes ?? (eye ? '#1f1e1d' : null), eye: { wide: 2, tall: 4, inward: 0, smile: eye?.inward ?? 0, ...eye }, arms: arms || null, hasMouth, feet: null, cut: null, front: [], crown: [], around: [] }
   if (art.length === 0) return skin
   const { left, top, wide } = bodyIn(art, dot)
   const sole = feet ? top + 16 / dot : art.length
